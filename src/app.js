@@ -1,0 +1,805 @@
+import { loadTrueno } from "./trueno.js";
+import { dial, tach, flash, turnSign } from "./arcade.js";
+import { deck, cue } from "./music.js";
+import { createScene } from "./scene.js";
+import {
+  at,
+  ends,
+  length,
+  limit,
+  nextTurn,
+  initial,
+  tick,
+  clamp,
+} from "./model.js";
+const $ = (id) => document.getElementById(id);
+const icons = {
+  auto: "M3 11l2-6h14l2 6m-18 0h18l1 2v5H2v-5ZM3 18v2h3v-2m12 0v2h3v-2M5 14h2m10 0h2m-9 1h4",
+  music:
+    "M9 17V5l11-2v12m0-8L9 9m0 8a3 2.6 0 1 1-6 0 3 2.6 0 1 1 6 0m11-2a3 2.6 0 1 1-6 0 3 2.6 0 1 1 6 0",
+  play: "m7 4 13 8-13 8Z",
+  stop: "M5 5h14v14H5Z",
+  sound: "M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14",
+  mute: "M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6",
+  gear: "M10 2h4l.7 2.5 2 .9L19 4.2 21.8 7l-1.2 2.3.9 2L23 12v2l-2.2 1-.9 2 .8 2-2.7 2.5-2.6-1-1.4.5-.5 1.5h-4L9 20.4l-2-.9-2.1.9L2.2 18l1.2-2.6L2.5 13 1 12.5v-3L3.3 9l.8-1.6L3 5.5 6 3.2l2 1.2 1.5-.5z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
+  full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  moon: "M20.8 13.3A9 9 0 0 1 10.7 3.2 9 9 0 1 0 20.8 13.3Z",
+  route: "M3 21 8 3m8 0 5 18M12 4v2m0 4v3m0 4v4",
+  flag: "M4 22V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0M4 8.5q4-2 8 0t8 0M9 2.3v10.9M15 4v10.8",
+  double: "m5 6 6 6-6 6m8-12 6 6-6 6",
+  right: "m9 5 7 7-7 7",
+  switch: "m8 7-5 5 5 5m8-10 5 5-5 5",
+  pad: "M9 6h6q5-2 6 5l1 6q-1 5-6-1H8q-5 6-6 1l1-6q1-7 6-5ZM6 11h4m-2-2v4m7-1h.1m2.9-2h.1",
+  clock: "M12 6a8 8 0 1 0 0 16 8 8 0 1 0 0-16M10 2h4m-2 0v4m6 2 2-2m-8 8 3-4",
+  trophy:
+    "M6 3h12v6a6 6 0 1 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-4 1h8",
+  cam: "M2 7h5l2-3h6l2 3h5v13H2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+  pause: "M8 5v14M16 5v14",
+  close: "M6 6l12 12M6 18 18 6",
+  battle: "M4 20V4m16 16V4M5 4l9 4-9 4m14-2-7 4 7 4",
+};
+const icon = (k) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+  icons[k] +
+  '"/></svg>';
+document
+  .querySelectorAll("[data-i]")
+  .forEach((b) => (b.innerHTML = icon(b.dataset.i)));
+let opts = {
+  ae86: true,
+  music: true,
+  sound: true,
+  battle: false,
+  manual: false,
+  assist: true,
+  view: 0,
+  bests: {},
+};
+try {
+  Object.assign(opts, JSON.parse(localStorage.getItem("touge-v1")));
+} catch {}
+const save = () => {
+  try {
+    localStorage.setItem("touge-v1", JSON.stringify(opts));
+  } catch {}
+};
+const record = () =>
+  (opts.ae86 ? "ae86-" : "") +
+  [+opts.battle, +opts.assist, +opts.manual].join("");
+const fmt = (t) =>
+  t == null
+    ? "--'--\"---"
+    : String(Math.floor(t / 60)).padStart(2, "0") +
+      "'" +
+      String(Math.floor(t % 60)).padStart(2, "0") +
+      '"' +
+      String(Math.floor(t * 1000) % 1000).padStart(3, "0");
+const views = ["追車", "遠景", "保桿"];
+let state = "home",
+  p,
+  draw,
+  elapsed,
+  left,
+  cp,
+  splits,
+  go,
+  last = 0,
+  msg = 0,
+  keys = new Set(),
+  accum = 0;
+let previewing = false;
+let turbo,
+  music,
+  audio,
+  mix,
+  osc = [],
+  motor,
+  rubber,
+  wind;
+function initAudio() {
+  if (!opts.sound || !window.AudioContext) return;
+  if (audio) {
+    audio.resume();
+    return;
+  }
+  audio = new AudioContext();
+  mix = audio.createGain();
+  mix.gain.value = 0.34;
+  mix.connect(audio.destination);
+  music = deck(audio, mix, () => {
+    previewing = false;
+    $("preview").disabled = true;
+    $("previewText").textContent = "音樂無法載入";
+  });
+  motor = audio.createGain();
+  motor.gain.value = 0;
+  motor.connect(mix);
+  let low = audio.createBiquadFilter();
+  low.frequency.value = 780;
+  low.connect(motor);
+  for (let i = 0; i < 3; i++) {
+    let o = audio.createOscillator();
+    o.type = i ? "triangle" : "sawtooth";
+    o.connect(low);
+    o.start();
+    osc.push(o);
+  }
+  let buf = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+  turbo = buf;
+  let data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  function noise(freq, q) {
+    let src = audio.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    let f = audio.createBiquadFilter();
+    f.type = "bandpass";
+    f.frequency.value = freq;
+    f.Q.value = q;
+    let g = audio.createGain();
+    g.gain.value = 0;
+    src.connect(f).connect(g).connect(mix);
+    src.start();
+    return g;
+  }
+  rubber = noise(1850, 6);
+  wind = noise(390, 0.8);
+}
+function ping(freq = 600, t = 0.11) {
+  if (!audio || !opts.sound) return;
+  let o = audio.createOscillator(),
+    g = audio.createGain(),
+    n = audio.currentTime;
+  o.frequency.value = freq;
+  o.connect(g).connect(mix);
+  g.gain.setValueAtTime(0.35, n);
+  g.gain.exponentialRampToValueAtTime(0.001, n + t);
+  o.start();
+  o.stop(n + t);
+}
+function volume() {
+  if (!audio) return;
+  let run = state === "race" || state === "ready",
+    n = audio.currentTime;
+  const playing = opts.sound && opts.music;
+  music(
+    previewing
+      ? "preview"
+      : playing && state === "race"
+        ? "race"
+        : state === "paused" ||
+            state === "race" ||
+            (state === "ready" && playing)
+          ? "hold"
+          : "stop",
+  );
+  if (run)
+    osc.forEach((o, i) =>
+      o.frequency.setTargetAtTime((p.rpm / 60) * [1, 2.01, 3.98][i], n, 0.026),
+    );
+  motor.gain.setTargetAtTime(
+    run ? (control().gas ? 0.139 : 0.075) : 0,
+    n,
+    0.04,
+  );
+  wind.gain.setTargetAtTime(run ? p.v * 0.007 : 0, n, 0.07);
+  rubber.gain.setTargetAtTime(
+    run ? clamp(Math.abs(p.slip) - 0.09, 0, 0.4) * 3 : 0,
+    n,
+    0.032,
+  );
+}
+function previewUI() {
+  $("preview").setAttribute("aria-pressed", previewing);
+  $("preview").setAttribute(
+    "aria-label",
+    previewing ? "停止試聽" : "試聽 REDLINE 33",
+  );
+  $("previewIcon").innerHTML = icon(previewing ? "stop" : "play");
+  if (!$("preview").disabled)
+    $("previewText").textContent = previewing
+      ? "NOW PLAYING"
+      : "EUROBEAT　160 BPM";
+}
+function effect(kind) {
+  if (audio && opts.sound) cue(audio, mix, turbo, kind);
+}
+$("preview").onclick = () => {
+  if (!opts.sound) toggleSound();
+  initAudio();
+  if (!audio) return;
+  previewing = !previewing;
+  previewUI();
+  volume();
+};
+function musicIcon() {
+  $("musicKey").innerHTML = icon("music");
+  $("musicKey").setAttribute("aria-pressed", !!(opts.music && opts.sound));
+}
+function toggleMusic() {
+  const enable = !(opts.music && opts.sound);
+  if (enable && !opts.sound) toggleSound();
+  opts.music = enable;
+  musicIcon();
+  save();
+  volume();
+  if (!$("notice").firstElementChild)
+    note(opts.music ? "♫  REDLINE 33" : "配樂關閉", 1);
+}
+$("musicKey").onclick = toggleMusic;
+function refresh() {
+  musicIcon();
+  previewUI();
+  $("home").classList.toggle("trueno", opts.ae86);
+  $("carLabel").textContent = opts.ae86 ? "AE86" : "EVO VI";
+  $("evoBrand").hidden = opts.ae86;
+  $("truenoBrand").hidden = !opts.ae86;
+  $("best").textContent = fmt(opts.bests[record()]);
+  $("sound").innerHTML = icon(opts.sound ? "sound" : "mute");
+  $("sound").setAttribute("aria-pressed", opts.sound);
+  $("modeIcon").innerHTML = icon(opts.battle ? "battle" : "clock");
+  $("modeLabel").textContent = opts.battle ? "雙車對決" : "計時挑戰";
+  for (let id of ["mode", "modeIcon", "modeLabel"])
+    $(id).title = "切換計時挑戰／雙車對決";
+  save();
+}
+$("vehicle").onclick = () => {
+  opts.ae86 = !opts.ae86;
+  refresh();
+  initAudio();
+  ping(opts.ae86 ? 740 : 560);
+};
+function toggleSound() {
+  opts.sound = !opts.sound;
+  if (!opts.sound) {
+    previewing = false;
+    volume();
+  }
+  initAudio();
+  if (mix) mix.gain.value = opts.sound ? 0.34 : 0;
+  refresh();
+  ping();
+}
+$("sound").onclick = toggleSound;
+$("mode").onclick = () => {
+  initAudio();
+  opts.battle = !opts.battle;
+  refresh();
+  ping();
+};
+$("fullscreen").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    modal(
+      "全螢幕",
+      "DISPLAY",
+      "<p>此瀏覽器不支援網頁全螢幕。可使用瀏覽器選單切換全螢幕。</p>",
+    );
+  }
+};
+const panel = $("panel");
+let back;
+function modal(title, en, content, buttons = [], close = () => panel.close()) {
+  panel.className = "";
+  back = close;
+  panel.innerHTML =
+    "<h2>" +
+    title +
+    "<small>" +
+    en +
+    '</small></h2><button class="close" aria-label="關閉">' +
+    icon("close") +
+    "</button>" +
+    content;
+  panel.querySelector(".close").onclick = close;
+  for (let [text, fn, cls = "option"] of buttons) {
+    let b = document.createElement("button");
+    b.className = cls;
+    b.innerHTML = text;
+    b.onclick = fn;
+    panel.append(b);
+  }
+  if (!panel.open) panel.showModal();
+  panel.querySelector(".action,.option")?.focus({ preventScroll: true });
+}
+panel.oncancel = (e) => {
+  e.preventDefault();
+  back();
+};
+panel.onclick = (e) => {
+  if (e.target === panel) {
+    let b = panel.getBoundingClientRect();
+    if (
+      e.clientX < b.left ||
+      e.clientX > b.right ||
+      e.clientY < b.top ||
+      e.clientY > b.bottom
+    )
+      back();
+  }
+};
+function settings() {
+  let options = [
+    ["變速箱", "manual", opts.manual ? "手排 MT" : "自排 AT"],
+    ["轉向輔助", "assist", opts.assist ? "開啟" : "低輔助"],
+    ["起始視角", "view", views[opts.view]],
+    ["背景音樂", "music", opts.music ? "開啟" : "關閉"],
+    ["總音效", "sound", opts.sound ? "開啟" : "關閉"],
+  ];
+  modal(
+    "遊戲設定",
+    "SETTINGS",
+    "<p>點選各項即可切換。最佳成績依車輛、賽制、變速箱與轉向輔助分開儲存。</p>",
+    options.map(([n, k, v]) => [
+      n + "<span>‹　" + v + "　›</span>",
+      () => {
+        if (k === "sound") toggleSound();
+        else opts[k] = k === "view" ? (opts.view + 1) % 3 : !opts[k];
+        refresh();
+        settings();
+        panel
+          .querySelectorAll(".option")
+          [options.findIndex((t) => t[1] === k)].focus();
+      },
+      "option split",
+    ]),
+  );
+}
+$("settings").onclick = settings;
+const row = (a, b) => '<div class="row">' + a + "<b>" + b + "</b></div>";
+function help() {
+  modal(
+    "操作說明",
+    "HOW TO PLAY",
+    row("賽中音樂開關", "M") +
+      row("主畫面選車", "V　AE86 / EVO VI") +
+      row("油門 ／ 煞車", "↑ ↓　W S") +
+      row("左右轉向", "← →　A D") +
+      row("手煞車", "SPACE") +
+      row("降檔 ／ 升檔（手排）", "Q ／ E") +
+      row("切換視角 ／ 暫停", "C ／ ESC") +
+      "<p>進彎前減速，轉向時輕點手煞車讓車尾滑出。放開手煞車並反打方向，再補油出彎。觸控可同時按住方向與踏板。</p><p>點主畫面的模式列可切換賽制。倒數歸零前通過三個檢查點，每次加 65 秒。計時挑戰比最短完賽時間，雙車對決還需搶先對手抵達終點。</p>",
+    [["知道了", () => back(), "action"]],
+    state === "paused" ? pauseMenu : () => panel.close(),
+  );
+}
+$("help").onclick = help;
+function clear() {
+  keys.clear();
+  document.querySelectorAll(".down").forEach((b) => b.classList.remove("down"));
+}
+function home() {
+  state = "home";
+  panel.close();
+  clear();
+  $("hud").hidden = true;
+  $("home").hidden = false;
+  $("game").style.visibility = "hidden";
+  volume();
+  refresh();
+  $("start").focus({ preventScroll: true });
+}
+async function start() {
+  if (state === "loading") return;
+  previewing = false;
+  volume();
+  previewUI();
+  state = "loading";
+  initAudio();
+  panel.close();
+  clear();
+  try {
+    let carModel;
+    if (opts.ae86) {
+      try {
+        carModel = await loadTrueno();
+      } catch (error) {
+        console.error(error);
+        home();
+        modal(
+          "車輛載入失敗",
+          "AE86",
+          "<p>無法讀取內嵌的 AE86 模型。可返回主畫面改選 EVO VI。</p>",
+        );
+        return;
+      }
+    }
+    await $("sky")
+      .decode()
+      .catch(() => {});
+    draw ??= createScene($("game"));
+    draw.select(carModel, opts.battle);
+  } catch (e) {
+    console.error(e);
+    home();
+    modal(
+      "無法啟動 3D",
+      "WEBGL 2",
+      "<p>請使用支援 WebGL 2 的瀏覽器並開啟硬體加速。</p>",
+    );
+    return;
+  }
+  $("game").style.visibility = "visible";
+  $("home").hidden = true;
+  $("hud").hidden = false;
+  state = "ready";
+  p = initial(opts.ae86);
+  p.view = opts.view;
+  elapsed = 0;
+  left = 76;
+  cp = 0;
+  splits = [];
+  go = 3.0;
+  msg = 0;
+  accum = 0;
+  $("shifter").className = opts.manual ? "manual" : "";
+  $("notice").textContent = "";
+  $("count").replaceChildren();
+  $("count").dataset.id = "";
+  $("song").hidden = true;
+  $("notice").className = "";
+  $("tips").textContent =
+    "↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　" +
+    (opts.manual ? "Q / E 換檔　" : "") +
+    "C 視角　ESC 暫停";
+  update(0);
+  last = performance.now();
+  effect("ready");
+}
+$("start").onclick = start;
+function resume() {
+  panel.close();
+  state = go > 0 ? "ready" : "race";
+  last = performance.now();
+  initAudio();
+}
+function pauseMenu() {
+  modal(
+    "暫停",
+    "PAUSE",
+    "",
+    [
+      ["繼續競速", resume, "action"],
+      ["重新開始", start],
+      ["操作說明", help],
+      ["返回主畫面", home],
+    ],
+    resume,
+  );
+}
+function pause() {
+  if (!["ready", "race"].includes(state)) return;
+  state = "paused";
+  volume();
+  clear();
+  pauseMenu();
+}
+$("pause").onclick = pause;
+function note(t, d = 1.65) {
+  $("notice").className = "camera";
+  $("notice").textContent = t;
+  msg = d;
+}
+function camera() {
+  if (state === "race" || state === "ready") {
+    p.view = (p.view + 1) % 3;
+    note(views[p.view] + "視角", 1);
+  }
+}
+$("view").onclick = camera;
+function finish(reason) {
+  state = "end";
+  clear();
+  volume();
+  let win = reason === "finish",
+    best = win && elapsed < (opts.bests[record()] ?? Infinity);
+  if (best) {
+    opts.bests[record()] = elapsed;
+    save();
+  }
+  effect(win ? "win" : "loss");
+  let title = win
+    ? opts.battle
+      ? "對決勝利"
+      : "完賽"
+    : reason === "time"
+      ? "時間到"
+      : "對手先抵達";
+  let html =
+    row("總時間", fmt(elapsed)) +
+    row("最高速度", Math.round(p.max * 3.6) + " km/h") +
+    row("甩尾距離", Math.floor(p.dist) + " m") +
+    row("完成距離", Math.min(5200, Math.floor(p.s)) + " / 5200 m");
+  splits.forEach(
+    (t, i) => (html += row("區段 0" + (i + 1), fmt(t - (splits[i - 1] || 0)))),
+  );
+  modal(
+    title,
+    best ? "NEW BEST" : win ? "FINISH" : "GAME OVER",
+    html,
+    [
+      ["再來一次", start, "action"],
+      ["返回主畫面", home],
+    ],
+    home,
+  );
+  panel.className = "result " + (win ? "win" : "loss");
+  const wrap = document.createElement("div");
+  wrap.className = "resultType";
+  wrap.innerHTML =
+    "<span>" +
+    (win
+      ? opts.battle
+        ? "VICTORY!"
+        : "FINISH!"
+      : reason === "time"
+        ? "TIME UP"
+        : "DEFEAT") +
+    "</span><small>榛名山　／　" +
+    (opts.ae86 ? "AE86" : "EVO VI") +
+    "</small>";
+  panel.prepend(wrap);
+}
+function control() {
+  return {
+    axis:
+      +(keys.has("ArrowRight") || keys.has("KeyD")) -
+      +(keys.has("ArrowLeft") || keys.has("KeyA")),
+    gas: keys.has("ArrowUp") || keys.has("KeyW"),
+    brake: keys.has("ArrowDown") || keys.has("KeyS"),
+    hand: keys.has("Space"),
+  };
+}
+function press(k) {
+  keys.add(k);
+  if (state === "race" && opts.manual && (k === "KeyE" || k === "KeyQ")) {
+    p.gear = clamp(p.gear + (k === "KeyE" ? 1 : -1), 1, 5);
+    p.shift = 0.13;
+  }
+}
+window.addEventListener("keydown", (e) => {
+  if (panel.open) return;
+  let k = e.code;
+  if (state === "home") {
+    let items = Array.from(document.querySelectorAll(".menu button")),
+      i = items.indexOf(document.activeElement);
+    if (k === "ArrowUp" || k === "ArrowDown") {
+      e.preventDefault();
+      items[
+        i < 0
+          ? 0
+          : (i + (k === "ArrowUp" ? items.length - 1 : 1)) % items.length
+      ].focus();
+    }
+    if (k === "KeyV" && !e.repeat) $("vehicle").click();
+    if (k === "ArrowLeft" || k === "ArrowRight")
+      (document.activeElement === $("vehicle")
+        ? $("vehicle")
+        : $("mode")
+      ).click();
+    if (k === "Enter" && document.activeElement.tagName !== "BUTTON") {
+      e.preventDefault();
+      start();
+    }
+    return;
+  }
+  if (
+    [
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "Space",
+      "Enter",
+    ].includes(k)
+  )
+    e.preventDefault();
+  if (e.repeat) return;
+  if (k === "KeyM") {
+    toggleMusic();
+    return;
+  }
+  if (k === "Escape" || k === "KeyP") {
+    e.preventDefault();
+    pause();
+  } else if (k === "KeyC") camera();
+  else press(k);
+});
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", pause);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    pause();
+    if (previewing) {
+      previewing = false;
+      previewUI();
+      volume();
+    }
+  }
+});
+for (let b of document.querySelectorAll("[data-key]")) {
+  let k = b.dataset.key;
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    press(k);
+    b.classList.add("down");
+  };
+  b.onlostpointercapture =
+    b.onpointerup =
+    b.onpointercancel =
+      () => {
+        keys.delete(k);
+        b.classList.remove("down");
+      };
+  b.oncontextmenu = (e) => e.preventDefault();
+}
+function map() {
+  const c = $("map").getContext("2d"),
+    q = at(p.s);
+  const proj = (s, w = 0) => {
+    let r = at(s),
+      x = r.x - q.x + Math.cos(r.a) * w,
+      z = r.z - q.z + Math.sin(r.a) * w;
+    return [
+      180 + (x * Math.cos(q.a) + z * Math.sin(q.a)) * 1.13,
+      318 + (z * Math.cos(q.a) - x * Math.sin(q.a)) * 1.13,
+    ];
+  };
+  c.clearRect(0, 0, 360, 400);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.beginPath();
+  for (let i = -42; i < 276 && p.s + i < length; i += 3)
+    c.lineTo(...proj(p.s + i));
+  c.strokeStyle = "#0a1629";
+  c.lineWidth = 19;
+  c.stroke();
+  c.strokeStyle = "#deebff";
+  c.lineWidth = 9;
+  c.stroke();
+  function dot(s, w, color) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(...proj(s, w), 10, 0, 7);
+    c.fill();
+  }
+  if (ends[cp] - p.s < 270) dot(ends[cp], 0, "#ffcb44");
+  if (opts.battle && Math.abs(p.op - p.s) < 270) dot(p.op, p.ow, "#55c9ff");
+  c.save();
+  c.translate(...proj(p.s, p.w));
+  c.rotate(p.dir + p.slip);
+  c.fillStyle = "#ff2037";
+  c.strokeStyle = "#fff";
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(0, -20);
+  c.lineTo(14, 15);
+  c.lineTo(0, 10);
+  c.lineTo(-14, 15);
+  c.closePath();
+  c.stroke();
+  c.fill();
+  c.restore();
+}
+function update(dt) {
+  draw(p, p.view, opts.battle, dt);
+  volume();
+  map();
+  $("left").textContent = Math.ceil(left);
+  $("left").classList.toggle("urgent", left < 11);
+  $("elapsed").textContent = fmt(elapsed);
+  $("rival").textContent = opts.battle
+    ? (p.s >= p.op ? "領先 " : "落後 ") +
+      Math.round(Math.abs(p.op - p.s)) +
+      " m"
+    : "";
+  $("fill").style.width = (100 * p.s) / length + "%";
+  $("sector").textContent =
+    "SECTOR 0" +
+    Math.min(cp + 1, 4) +
+    " / 04　" +
+    Math.ceil(Math.max(0, ends[Math.min(cp, 3)] - p.s)) +
+    " m";
+  const value =
+    go > 0 ? Math.min(3, Math.ceil(go)) : elapsed < 0.86 ? "GO!" : "";
+  flash($("count"), value, opts);
+  $("song").hidden = !(
+    opts.music &&
+    opts.sound &&
+    state === "race" &&
+    elapsed < 4.2
+  );
+  $("speed").textContent = Math.round(p.v * 3.6);
+  $("gear").textContent = p.gear;
+  $("trans").textContent =
+    (opts.manual ? "MT" : "AT") + "　" + Math.round(p.rpm) + " RPM";
+  tach(p.rpm);
+  $("drift").textContent =
+    Math.abs(p.slip) > 0.17 && p.v > 10
+      ? "DRIFT  " + Math.round(Math.abs(p.slip) * 57.3) + "°"
+      : "";
+  let t = nextTurn(p.s),
+    show = t && t[0] - p.s < 140;
+  turnSign(show && !value && state === "race" ? t : null, p, limit);
+  msg -= dt;
+  if (msg <= 0) $("notice").textContent = "";
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  let dt = clamp((now - last) / 1000, 0, 0.12);
+  last = now;
+  if (state === "ready") {
+    let prev = Math.ceil(go);
+    go -= dt;
+    if (Math.ceil(go) < prev) ping(go <= 0 ? 1020 : 520, go <= 0 ? 0.44 : 0.13);
+    if (go <= 0) {
+      state = "race";
+      effect("go");
+    }
+    p.rpm = control().gas ? 5200 : 980;
+    p.braking = control().brake || control().hand;
+    update(dt);
+    return;
+  }
+  if (state !== "race") return;
+  accum += dt;
+  const step = 1 / 120,
+    input = control();
+  while (accum >= step) {
+    let hit = p.hit,
+      shift = p.shift;
+    tick(p, input, step, opts.assist, opts.manual, opts.battle);
+    if (!hit && p.hit) ping(78, 0.23);
+    if (!shift && p.shift && audio && p.v > 12) {
+      let burst = audio.createGain(),
+        src = audio.createBufferSource(),
+        n = audio.currentTime;
+      let h = audio.createBiquadFilter();
+      h.type = "bandpass";
+      h.frequency.setValueAtTime(4200, n);
+      h.frequency.exponentialRampToValueAtTime(620, n + 0.24);
+      src.buffer = turbo;
+      src.connect(h).connect(burst).connect(mix);
+      burst.gain.setValueAtTime(0.47, n);
+      burst.gain.exponentialRampToValueAtTime(0.001, n + 0.26);
+      src.start();
+      src.stop(n + 0.28);
+    }
+    elapsed += step;
+    left -= step;
+    accum -= step;
+    if (left <= 0) {
+      finish("time");
+      break;
+    }
+    if (opts.battle && p.op >= length && p.op > p.s) {
+      finish("lost");
+      break;
+    }
+    if (p.s >= ends[cp]) {
+      splits.push(elapsed);
+      cp++;
+      if (cp === 4) {
+        finish("finish");
+        break;
+      }
+      left += 65;
+      $("notice").className = "pass";
+      flash(
+        $("notice"),
+        "CP" + cp,
+        opts,
+        fmt(splits[cp - 1] - (splits[cp - 2] || 0)),
+      );
+      msg = 1.95;
+      effect("pass");
+    }
+  }
+  update(dt);
+}
+dial();
+refresh();
+requestAnimationFrame(loop);

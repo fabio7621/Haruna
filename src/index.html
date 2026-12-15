@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>榛名山｜TOUGE RUSH</title><style>/*CSS*/</style></head>
+<body>
+<img id="sky" hidden src="@sky@" alt="">
+<canvas id="game"></canvas>
+<section id="home">
+<header><div class="logo"><svg viewBox="0 0 70 38"><path fill="currentColor" d="M0 35 35 3l9 12L56 5l14 30H57L52 19 33 35H20L37 20l-4-5L11 35Z"/></svg>TOUGE<i>RUSH</i></div>
+<nav><button id="preview" aria-label="試聽 REDLINE 33" title="試聽 REDLINE 33"><span id="previewIcon"></span><div>REDLINE 33<small id="previewText">EUROBEAT　160 BPM</small></div><i></i></button><button id="sound" aria-label="音效" title="音效"></button><button id="settings" data-i="gear" aria-label="遊戲設定" title="遊戲設定"></button><button id="fullscreen" data-i="full" aria-label="全螢幕" title="全螢幕"></button></nav></header>
+<main>
+<div class="title"><img src="@title@" alt="榛名山"><b>下行</b></div>
+<div class="english">HARUNA DOWNHILL</div>
+<div class="meta"><span data-i="moon"></span>夜間<em></em><span data-i="route"></span>5.2 km<em></em><span data-i="flag"></span>4 區段</div>
+<div class="menu">
+<button class="action" id="start"><span data-i="flag"></span><span class="startType">開始競速</span><span class="push" data-i="double"></span></button>
+<button id="vehicle" title="切換 AE86 與 EVO VI（V）"><span data-i="auto"></span>選擇車輛<strong id="carLabel" aria-live="polite">AE86</strong><span data-i="switch"></span></button>
+<button id="mode"><span id="modeIcon"></span><span id="modeLabel">計時挑戰</span><span class="push" data-i="switch"></span></button>
+<button id="help"><span data-i="pad"></span>操作說明<span class="push" data-i="right"></span></button>
+</div></main>
+<footer><div class="best"><span data-i="trophy"></span>個人最佳<strong id="best">--'--"---</strong></div>
+<div class="badge" id="evoBrand"><svg viewBox="0 0 44 39"><path fill="currentColor" d="M22 0 29.33 12.7 22 25.4 14.67 12.7ZM7.33 25.4H22L14.67 38H0ZM22 25.4H36.67L44 38H29.33Z" fill-rule="evenodd"/></svg><div><small>MITSUBISHI</small>LANCER EVOLUTION <i>VI</i></div></div><div class="badge" id="truenoBrand"><svg viewBox="0 0 48 36" style="stroke:currentColor;stroke-width:3"><ellipse cx="24" cy="18" rx="22" ry="14"/><ellipse cx="24" cy="18" rx="6" ry="14"/><ellipse cx="24" cy="11" rx="15" ry="6"/></svg><div><small>TOYOTA</small>SPRINTER TRUENO <i>AE86</i></div></div></footer>
+</section>
+<section id="hud" hidden>
+<div id="shade"></div>
+<div class="times"><div class="clockFace"><label>TIME</label><b id="left"></b></div><div class="timerLine"><label>TOTAL</label><b id="elapsed"></b></div><div id="rival"></div></div>
+<div id="progress"><div id="fill"></div><b></b><b></b><b></b><span id="sector"></span></div>
+<div id="hBtns"><button id="musicKey" title="配樂開關（M）" aria-label="配樂開關"></button><button id="view" data-i="cam" aria-label="切換視角"></button><button id="pause" data-i="pause" aria-label="暫停"></button></div>
+<canvas id="map" width="360" height="400"></canvas>
+<div id="hint" hidden><svg viewBox="0 0 56 56"><path id="arrow"/></svg><div><strong id="turnName"></strong><small id="turnLimit"></small></div><b id="meters"></b></div>
+ <div id="notice"></div><div id="count"></div><div id="song"><span>♫</span> REDLINE 33 <small>160 BPM</small></div>
+<div id="dash"><div id="drift"></div><svg id="dial" viewBox="0 0 280 213" aria-hidden="true"></svg><strong id="gear">1</strong><div id="readout"><b id="speed">0</b><small>km/h</small></div><div id="trans"></div></div>
+ <div class="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="Space">手煞</button><button data-key="ArrowDown">煞車</button><button data-key="ArrowUp">油門</button></div></div>
+<div id="shifter"><button data-key="KeyQ">−</button><button data-key="KeyE">＋</button></div>
+<div id="tips">↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　C 視角　ESC 暫停</div>
+</section>
+<dialog id="panel"></dialog>
+<script id="track" type="application/octet-stream">@track@</script><script id="pre10" type="application/octet-stream">@model@</script><script>/*JS*/</script></body></html>
