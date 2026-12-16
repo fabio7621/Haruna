@@ -165,7 +165,7 @@ rollWheels(evoWheels, { s: 0, v: 0, steer: 0, handbrake: false }, 0);
 assert.ok(evoWheels.every((w) => w.spin.rotation.x === 0));
 console.log("EVO wheel alignment, steering, handbrake and reset OK");
 
-import { driverName, splitDelta } from "./arcade.js";
+import { driverName, splitDelta, turnGrade } from "./arcade.js";
 assert.equal(driverName("  "), "PLAYER");
 assert.equal(driverName("  夜行車手  "), "夜行車手");
 assert.equal(driverName("123456789"), "12345678");
@@ -174,6 +174,30 @@ assert.equal(splitDelta([55], undefined), null);
 assert.equal(splitDelta([53.5, 109.25], [54, 110]), -750);
 assert.equal(splitDelta([56.02], [55]), 1020);
 console.log("Driver name and checkpoint comparisons OK");
+
+// The route starts with a gentle bend and includes five consecutive hairpins.
+for (const [s, grade] of [
+  [145, "blue"],
+  [335, "green"],
+  [895, "yellow"],
+  [2680, "red"],
+  [2900, "red"],
+  [3120, "red"],
+  [3350, "red"],
+  [3570, "red"],
+]) {
+  assert.equal(turnGrade(limit(nextTurn(s))), grade, "corner at " + s);
+}
+console.log("Corner guide colours and hairpins OK");
+
+import { skidStrength } from "./skid.js";
+assert.equal(skidStrength(0, 0.5), 0);
+assert.equal(skidStrength(35, 0.09), 0);
+assert.equal(skidStrength(25, -0.24), skidStrength(25, 0.24));
+assert.ok(skidStrength(12, 0.24) < skidStrength(25, 0.24));
+assert.ok(skidStrength(25, 0.12) < skidStrength(25, 0.24));
+assert.equal(skidStrength(40, 0.7), 1);
+console.log("Tyre sound speed, slip and maximum level OK");
 
 import { createReactions, drivers, columns } from "./reactions.js";
 for (const driver of drivers) {

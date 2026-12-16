@@ -394,48 +394,12 @@ p {
 #hBtns,
 #count,
 #tips,
-#progress,
-#hint,
 #notice,
 #shifter {
   position: absolute;
 }
-#progress {
-  width: 30%;
-  top: 7%;
-  height: 4px;
-  background: #b8c6dc83;
-  left: 35%;
-}
-#fill {
-  background: var(--red);
-  height: 100%;
-}
-#progress b {
-  position: absolute;
-  width: 8px;
-  height: 12px;
-  top: -4px;
-  left: 25%;
-  background: #fff;
-  transform: skew(-12deg);
-}
-#progress b:nth-of-type(2) {
-  left: 50%;
-}
-#progress b:nth-of-type(3) {
-  left: 75%;
-}
-#sector {
-  display: block;
-  text-align: center;
-  margin-top: 8px;
-  font-size: 0.86em;
-  letter-spacing: 0.11em;
-}
 #count,
 #notice,
-#hint,
 #tips {
   left: 50%;
   transform: translateX(-50%);

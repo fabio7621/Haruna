@@ -90,14 +90,47 @@
     <span class="portrait" aria-hidden="true"></span><span id="quipLine"></span>
   </div>
 </div>
-<div id="progress"><div id="fill"></div><b></b><b></b><b></b><span id="sector"></span></div>
+<div id="courseHud">
+  <div id="progress" aria-hidden="true">
+    <div id="fill"><span id="playerMark"></span></div>
+    <i></i><i></i><i></i>
+    <span class="finish-flag"></span>
+    <span id="rivalMark"></span>
+  </div>
+  <div id="sector">
+    <span>SECTOR <b id="sectorIndex"></b> / 04</span>
+    <span><b id="sectorLeft"></b> m</span>
+  </div>
+  <div id="hint" hidden>
+    <div class="turn-info">
+      <strong id="turnName"></strong>
+      <span><b id="turnLimit"></b> km/h</span>
+    </div>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <linearGradient id="enamel" x2="0" y2="1">
+          <stop stop-color="var(--light)"/>
+          <stop offset=".46" stop-color="var(--sign)"/>
+          <stop offset=".48" stop-color="var(--shade)"/>
+          <stop offset="1" stop-color="var(--sign)"/>
+        </linearGradient>
+      </defs>
+      <path d="M50 5 95 50 50 95 5 50Z" fill="url(#enamel)" stroke="#081026" stroke-width="9"/>
+      <path d="M50 5 95 50 50 95 5 50Z" stroke="#f5faff" stroke-width="5"/>
+      <path id="arrow" fill="#fffefa" stroke="var(--shade)" stroke-width="2" paint-order="stroke"/>
+    </svg>
+    <div class="turn-status">
+      <strong>減速</strong>
+      <b id="meters"></b>
+    </div>
+  </div>
+</div>
 <div id="hBtns"><button id="musicKey" title="配樂開關（M）" aria-label="配樂開關"></button><button id="view" data-i="cam" aria-label="切換視角"></button><button id="pause" data-i="pause" aria-label="暫停"></button></div>
 <div id="radar">
   <div class="map-title">榛名山</div>
   <div class="strip">下行　SECTION <b id="sectionNum"></b></div>
   <canvas id="map" width="360" height="360"></canvas>
 </div>
-<div id="hint" hidden><svg viewBox="0 0 56 56"><path id="arrow"/></svg><div><strong id="turnName"></strong><small id="turnLimit"></small></div><b id="meters"></b></div>
  <div id="notice"></div><div id="count"></div><div id="song"><span>♫</span> REDLINE 33 <small>160 BPM</small></div>
 <div id="dash">
   <div class="drive-line"><span id="drift"></span><strong id="gear">1</strong><span id="trans"></span></div>

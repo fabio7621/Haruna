@@ -7,17 +7,18 @@ import {
   tach,
   flash,
   launchZoom,
+  courseProgress,
   turnSign,
   driverName,
   splitDelta,
 } from "./arcade.js";
+import { createSkid } from "./skid.js";
 import { deck, cue } from "./music.js";
 import { createScene } from "./scene.js";
 import {
   at,
   ends,
   length,
-  limit,
   nextTurn,
   initial,
   tick,
@@ -118,7 +119,7 @@ let turbo,
   mix,
   osc = [],
   motor,
-  rubber,
+  skid,
   wind;
 function initAudio() {
   if (!opts.sound || !window.AudioContext) return;
@@ -166,7 +167,7 @@ function initAudio() {
     src.start();
     return g;
   }
-  rubber = noise(1850, 6);
+  skid = createSkid(audio, mix, buf);
   wind = noise(390, 0.8);
 }
 function ping(freq = 600, t = 0.11) {
@@ -203,11 +204,7 @@ function volume() {
     );
   motor.gain.setTargetAtTime(run ? 0.075 + 0.064 * control().gas : 0, n, 0.04);
   wind.gain.setTargetAtTime(run ? p.v * 0.007 : 0, n, 0.07);
-  rubber.gain.setTargetAtTime(
-    run ? clamp(Math.abs(p.slip) - 0.09, 0, 0.4) * 3 : 0,
-    n,
-    0.032,
-  );
+  skid(state === "race" && opts.sound ? p : null, n);
 }
 function previewUI() {
   $("preview").setAttribute("aria-pressed", previewing);
@@ -1059,13 +1056,7 @@ function update(dt) {
   $("rival").textContent = opts.battle
     ? (p.s >= p.op ? "領先 " : "落後 ") + Math.abs(p.op - p.s).toFixed(1) + " m"
     : "";
-  $("fill").style.width = (100 * p.s) / length + "%";
-  $("sector").textContent =
-    "SECTOR 0" +
-    Math.min(cp + 1, 4) +
-    " / 04　" +
-    Math.ceil(Math.max(0, ends[Math.min(cp, 3)] - p.s)) +
-    " m";
+  courseProgress(p, cp, opts.battle);
   const value = go > 0 ? Math.ceil(go) : elapsed < 0.7 ? "GO!" : "";
   if (go > 0 && $("count").dataset.id !== String(value)) {
     ping([0, 660, 587, 523][value], 0.21);
@@ -1089,7 +1080,7 @@ function update(dt) {
   $("drift").classList.toggle("active", drifting);
   let t = nextTurn(p.s),
     show = t && t[0] - p.s < 140;
-  turnSign(show && !value && state === "race" ? t : null, p, limit);
+  turnSign(show && !value && state === "race" ? t : null, p);
   msg -= dt;
   if (msg <= 0) $("notice").textContent = "";
 }

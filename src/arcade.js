@@ -1,3 +1,5 @@
+import { ends, length, limit } from "./model.js";
+
 const $ = (id) => document.getElementById(id);
 const polar = (deg, r) => {
   const a = (deg * Math.PI) / 180;
@@ -124,30 +126,65 @@ export function splitDelta(splits, bestSplits) {
   return Math.floor(1000 * splits[i]) - Math.floor(1000 * bestSplits[i]);
 }
 
-export function turnSign(t, p, limit) {
+export function courseProgress(p, cp, battle) {
+  const progress = $("progress");
+  $("fill").style.width = (100 * p.s) / length + "%";
+  if (battle) $("rivalMark").style.left = (100 * p.op) / length + "%";
+
+  const sector = Math.min(cp, ends.length - 1);
+  if (progress.dataset.sector !== String(sector)) {
+    progress.dataset.sector = sector;
+    $("sectorIndex").textContent = "0" + (sector + 1);
+    progress.querySelectorAll("i").forEach((marker, i) => {
+      marker.style.left = (100 * ends[i]) / length + "%";
+      marker.classList.toggle("passed", i < sector);
+      marker.classList.toggle("next", i === sector);
+    });
+  }
+  const remaining = String(Math.max(0, Math.ceil(ends[sector] - p.s)));
+  if ($("sectorLeft").textContent !== remaining)
+    $("sectorLeft").textContent = remaining;
+}
+
+// Grade the bend by its recommended speed, independent of the car's speed.
+export function turnGrade(speed) {
+  if (speed >= 135) return "blue";
+  if (speed >= 110) return "green";
+  if (speed >= 90) return "yellow";
+  return "red";
+}
+
+const arrows = {
+  blue: "M38 73V61Q38 44 51 34L44 28 63 31 66 51 60 44Q51 51 51 62V73Z",
+  green: "M35 70V56Q35 36 54 34V25L73 40 55 55V46Q48 47 48 57V70Z",
+  sharp: "M32 68V48Q32 37 43 37H55V26L78 44 55 62V51H46V68Z",
+  hairpin: "M27 62V45A21 21 0 0 1 69 45V46H79L63 66 47 46H56V44A8 8 0 0 0 40 44V62Z",
+};
+
+export function turnSign(t, p) {
   const hint = $("hint");
   hint.hidden = !t;
   if (!t) return;
   const [s, , angle] = t,
-    tight = Math.abs(angle) > 130,
-    fast = p.v * 3.6 > limit(t) + 8;
+    speed = limit(t),
+    tight = Math.abs(angle) > 130;
   if (hint.dataset.curve !== String(s)) {
+    const grade = turnGrade(speed);
+    hint.dataset.grade = grade;
     $("arrow").setAttribute(
       "d",
-      tight
-        ? "M9 48V23C9 1 42 1 42 23V38M31 28L42 40L53 28"
-        : "M10 48V28Q10 16 22 16H45M35 5L47 16L35 28",
+      tight ? arrows.hairpin : arrows[grade] ?? arrows.sharp,
     );
     $("arrow").setAttribute(
       "transform",
-      angle < 0 ? "translate(56,0) scale(-1,1)" : "",
+      angle < 0 ? "translate(100,0) scale(-1,1)" : "",
     );
     $("turnName").textContent =
       (angle > 0 ? "右" : "左") + (tight ? "髮夾彎" : "彎");
-    $("turnLimit").textContent = limit(t) + " km/h";
+    $("turnLimit").textContent = speed;
     hint.dataset.curve = s;
   }
-  hint.classList.toggle("fast", fast);
-  $("meters").textContent =
-    p.s < s ? Math.ceil(s - p.s) + " m" : fast ? "減速" : "彎中";
+  hint.classList.toggle("fast", p.v * 3.6 > speed + 8);
+  const status = p.s < s ? Math.ceil(s - p.s) + " m" : "彎中";
+  if ($("meters").textContent !== status) $("meters").textContent = status;
 }

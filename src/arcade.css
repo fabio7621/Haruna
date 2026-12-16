@@ -219,88 +219,206 @@ dialog.result {
 .result .row:first-of-type b {
   color: var(--gold);
 }
-#progress {
-  height: 0.37em;
-  top: 6%;
-  background: #0b1428;
-  outline: 2px solid #090e1e;
-  box-shadow: 0 2px 0 2px #a3b3c4aa;
-  transform: skewX(-10deg);
-}
-#progress b {
-  top: -0.18em;
-  width: 0.39em;
-  height: 0.74em;
-  background: #ffdf62;
-  box-shadow: 1px 1px 2px #010515;
-}
-#progress:after {
-  content: "";
+/* Course strip and corner guide share a centre line above the road. */
+#courseHud {
   position: absolute;
-  right: -0.45em;
-  top: -0.34em;
-  width: 1.05em;
-  height: 1.05em;
-  background: repeating-conic-gradient(#f7faff 0% 25%, #10192d 25% 50%) 0/50%
-    50%;
+  top: 4.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(31%, 23em);
+  font-size: var(--unit);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 0.1em 0.09em #020619, 0 0 0.22em #020619;
+}
+#progress {
+  position: relative;
+  height: 0.55em;
+  background: linear-gradient(#030818, #263854);
+  box-shadow: 0 0 0 1px #a8c8e8, 0 0 0 3px #061123;
 }
 #fill {
-  background: linear-gradient(90deg, #ed1028, #ff6c26, #ffe452);
+  position: relative;
+  height: 100%;
+  background: linear-gradient(#dffaff, #42d9ff 38%, #008aff 52%, #0051b8);
 }
-#sector {
-  font: 1.02em race;
-  margin-top: 0.42em;
-  letter-spacing: 0.04em;
-  text-shadow: 1px 2px #03081a;
-}
-#hint {
-  top: 15%;
-  display: flex;
-  align-items: center;
-  gap: 0.54em;
-  isolation: isolate;
-  padding: 0.22em 0.82em 0.22em 0.4em;
-  border: 0;
-  background: none;
-  color: #ffdf5a;
-}
-#hint:before {
+#progress::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
-  transform: skew(-13deg);
-  background: linear-gradient(105deg, #13101ae8, #0c1425df 70%, #21334aee);
-  border: 1px solid #beccde;
-  border-left: 4px solid currentColor;
+  background: repeating-linear-gradient(
+    110deg,
+    transparent 0 calc(2.5% - 1px),
+    #01091a99 calc(2.5% - 1px) 2.5%
+  );
 }
-#hint.fast {
-  color: #ff7953;
+#progress i {
+  position: absolute;
+  top: 50%;
+  width: 0.64em;
+  height: 0.64em;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #273952;
+  box-shadow: 0 0 0 1px #c4d7ec, 0 0 0 3px #060c19;
+}
+#progress .next {
+  background: linear-gradient(135deg, #fffadb, #ffd122 55%, #ff8515);
+  box-shadow: 0 0 0 1px #fff8a5, 0 0 0 3px #120e0c;
+}
+#progress .passed {
+  background: #4bcdff;
+}
+.finish-flag {
+  position: absolute;
+  left: 100%;
+  bottom: -0.1em;
+  width: 1.22em;
+  height: 1.38em;
+  transform: skewX(-12deg);
+  transform-origin: bottom;
+  border-left: 0.12em solid #eff9ff;
+  filter: drop-shadow(0 1px 1px #030a14);
+}
+.finish-flag::after {
+  content: "";
+  display: block;
+  height: 66%;
+  background: repeating-conic-gradient(#f5faff 0 25%, #080f1c 25% 50%) 0/40% 66.67%;
+  outline: 1px solid #030a14;
+}
+#playerMark,
+#rivalMark {
+  position: absolute;
+  width: 1.38em;
+  height: 1.05em;
+  bottom: 64%;
+  left: 100%;
+  z-index: 1;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0.09em 0.06em #030c20);
+  --marker: #008aff;
+}
+#rivalMark {
+  display: none;
+  top: 64%;
+  transform: translateX(-50%) scaleY(-1);
+  --marker: #ff2838;
+}
+.duel #rivalMark {
+  display: block;
+}
+:is(#playerMark, #rivalMark)::before,
+:is(#playerMark, #rivalMark)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 50% 12%, 100% 0, 50% 100%);
+  background: #f5fcff;
+}
+:is(#playerMark, #rivalMark)::after {
+  inset: 18% 22% 24%;
+  background: var(--marker);
+}
+#sector {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 0.98em;
+  font: italic 0.93em/1 bar;
+  color: #c3defc;
+  letter-spacing: 0.06em;
+}
+#sector b {
+  font: 1.23em/1 race;
+  color: #f9fcff;
+  letter-spacing: 0.02em;
+}
+#sector #sectorLeft {
+  color: #ffe568;
+}
+#hint {
+  --light: #60d8ff;
+  --sign: #087dff;
+  --shade: #0644bc;
+  --accent: #7de6ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: -0.23em;
+  text-align: center;
+  line-height: 1;
+}
+#hint[data-grade="green"] {
+  --light: #99ffb9;
+  --sign: #00bf66;
+  --shade: #007243;
+  --accent: #82ffbd;
+}
+#hint[data-grade="yellow"] {
+  --light: #fff896;
+  --sign: #ffbe08;
+  --shade: #c37100;
+  --accent: #ffe358;
+}
+#hint[data-grade="red"] {
+  --light: #ff9685;
+  --sign: #ff3030;
+  --shade: #ab0014;
+  --accent: #ff8972;
 }
 #hint svg {
-  width: 2.15em;
-  height: 2.15em;
-  stroke-width: 7;
-  filter: drop-shadow(2px 2px #030817);
+  flex: none;
+  width: 4.65em;
+  height: 4.65em;
+  filter: drop-shadow(0 0.14em 0.1em #010616);
+  z-index: 1;
 }
-#hint strong,
-#hint small {
-  display: block;
-  font-size: 0.91em;
-  line-height: 1.25;
-  color: #fff;
+.turn-info,
+.turn-status {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  flex: 0 0 7.3em;
+  height: 2.68em;
+  gap: 0.14em;
   font-style: italic;
+  --toward-sign: 90deg;
+  background:
+    linear-gradient(var(--toward-sign), transparent, var(--accent)) top / 100% 1px no-repeat,
+    linear-gradient(var(--toward-sign), transparent, var(--sign)) bottom / 100% 2px no-repeat,
+    linear-gradient(var(--toward-sign), transparent, #061128dc 35%, #081429 90%);
+  margin-right: -1.15em;
+  padding-right: 0.82em;
 }
-#hint small {
-  font: 0.84em race;
-  color: inherit;
+.turn-status {
+  margin: 0 0 0 -1.15em;
+  padding: 0 0 0 0.82em;
+  --toward-sign: 270deg;
+}
+.turn-info span {
+  color: var(--accent);
+  font: 0.77em/1 race;
+}
+.turn-info b {
+  font: 1.42em/1 race;
 }
 #meters {
-  font:
-    1.14em race,
-    "Noto Sans TC";
-  padding-left: 0.49em;
-  border-left: 1px solid #f1f4ff5e;
+  font: 1.36em/1 race, "Noto Sans TC", sans-serif;
+}
+.turn-status strong {
+  display: none;
+}
+.fast .turn-status strong {
+  display: block;
+  background: #d9081b;
+  padding: 0.06em 0.65em;
+  font-size: 0.92em;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px #7d0b16;
+}
+.fast #meters {
+  font-size: 1.1em;
 }
 @keyframes slideIn {
   from {
@@ -316,9 +434,6 @@ dialog.result {
   #preview {
     font-size: 12px;
     height: 3em;
-  }
-  #hint {
-    font-size: 12px;
   }
 }
 @media (max-aspect-ratio: 1/1) {
@@ -1331,11 +1446,9 @@ footer {
   #hud {
     --unit: clamp(8.5px, 2.55vh, 14px);
   }
-  #hint {
-    font-size: clamp(9px, 2.6vh, 14px);
-  }
-  #sector {
-    font-size: 0.78em;
+  #courseHud {
+    width: 32%;
+    font-size: clamp(9px, min(1.8vw, 2.8vh), 15px);
   }
   #song {
     font-size: 0.66em;
@@ -1427,19 +1540,13 @@ footer {
     top: 2%;
     right: 2%;
   }
-  #progress {
-    top: max(23%, calc(4% + 40px + 12em));
-    left: 23%;
+  #courseHud {
+    top: clamp(21%, calc(4% + 20px + 13em), 26%);
     width: 54%;
-    font-size: var(--unit);
-  }
-  #hint {
-    top: max(28%, calc(4% + 46px + 15em));
-    font-size: var(--unit);
   }
   #notice.camera,
   #notice.pass {
-    top: 40%;
+    top: max(40%, calc(37.5% + 5.5vw));
   }
   #song {
     top: calc(3% + 10em);
