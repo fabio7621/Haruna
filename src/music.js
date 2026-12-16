@@ -66,6 +66,22 @@ export function deck(ctx, output, onError) {
 // Original short cues, played separately from the in-race soundtrack.
 export function cue(ctx, bus, noise, kind) {
   const start = ctx.currentTime;
+  if (kind === "count" || kind === "go") {
+    // A short downward pitch sweep gives each lamp a kick beneath the beep.
+    const launch = kind === "go";
+    const kick = ctx.createOscillator(),
+      gain = ctx.createGain();
+    const end = start + (launch ? 0.32 : 0.16);
+    kick.frequency.setValueAtTime(192, start);
+    kick.frequency.exponentialRampToValueAtTime(launch ? 48 : 78, start + 0.08);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(launch ? 0.56 : 0.38, start + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, end);
+    kick.connect(gain).connect(bus);
+    kick.start(start);
+    kick.stop(end);
+    if (!launch) return;
+  }
   const notes =
     {
       ready: [64, 71, 76],

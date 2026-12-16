@@ -74,16 +74,6 @@ svg {
 #home.trueno {
   --poster: url(@ae86@);
 }
-#vehicle strong {
-  margin-left: auto;
-  font: 1.11em race;
-  letter-spacing: 0.035em;
-  color: #eef2ff;
-}
-#vehicle > span:last-child svg {
-  width: 1.04em;
-  height: 1.04em;
-}
 #home {
   background:
     linear-gradient(0deg, rgba(3, 7, 17, 0.94), transparent 19%),
@@ -100,7 +90,6 @@ footer,
 nav,
 .meta,
 .badge,
-.best,
 .logo,
 #hBtns {
   display: flex;
@@ -230,13 +219,6 @@ main {
   width: 1.16em;
   height: 1.16em;
 }
-.menu {
-  margin: calc(2.25 * var(--u)) 0 0 2%;
-  width: 74%;
-  display: grid;
-  gap: calc(0.69 * var(--u));
-}
-.menu button,
 dialog .option,
 .action {
   position: relative;
@@ -250,7 +232,6 @@ dialog .option,
     transform 0.17s,
     filter 0.17s;
 }
-.menu button:before,
 dialog .option:before,
 .action:before {
   content: "";
@@ -261,7 +242,6 @@ dialog .option:before,
   transform: skew(-12deg);
   z-index: -1;
 }
-.menu button:hover,
 dialog .option:hover,
 .action:hover {
   transform: translateX(5px);
@@ -291,21 +271,6 @@ dialog .option:hover,
   width: 1.5em;
   height: 1.5em;
   stroke-width: 3;
-}
-.best {
-  gap: 0.8em;
-  color: #d6dce6;
-  font-size: clamp(13px, 1.06vw, 22px);
-  letter-spacing: 0.1em;
-}
-.best svg {
-  color: #ffc16a;
-}
-.best strong {
-  margin-left: 0.15em;
-  font: 1.48em bar;
-  color: var(--fg);
-  letter-spacing: 0.08em;
 }
 .badge {
   font: clamp(15px, 1.56vw, 31px)/1 race;
@@ -410,10 +375,7 @@ p {
   );
   pointer-events: none;
 }
-.times,
 #hBtns,
-#map,
-#dash,
 #count,
 #tips,
 #progress,
@@ -421,30 +383,6 @@ p {
 #notice,
 #shifter {
   position: absolute;
-}
-.times {
-  top: 4%;
-  left: 3.5%;
-  line-height: 1;
-}
-.times label {
-  font-style: italic;
-  letter-spacing: 0.06em;
-  border-left: 5px solid var(--red);
-  padding-left: 0.4em;
-}
-#left {
-  color: #ffdd79;
-  font: 1.85em race;
-  margin-left: 0.22em;
-}
-#elapsed {
-  font-size: 1.27em;
-  letter-spacing: 0.04em;
-}
-#rival {
-  font-size: 0.81em;
-  margin-top: 0.62em;
 }
 #progress {
   width: 30%;
@@ -479,62 +417,6 @@ p {
   font-size: 0.86em;
   letter-spacing: 0.11em;
 }
-#hBtns {
-  right: 3.5%;
-  top: 4%;
-}
-#map {
-  left: 2.4%;
-  bottom: 7%;
-  width: min(19vw, 30vh);
-  filter: drop-shadow(0 3px 4px #040816);
-}
-#dash {
-  right: 4%;
-  bottom: 6%;
-  text-align: right;
-  line-height: 1;
-  transform: skew(-9deg);
-}
-#speed {
-  font: 4.5em/0.98 bar;
-}
-#dash small {
-  font-size: 1em;
-  margin: 0 0.55em 0 0.22em;
-}
-#gear {
-  font: 2.5em/1 race;
-  background: #ed1b30;
-  padding: 0 0.2em;
-}
-#trans {
-  letter-spacing: 0.08em;
-  margin-top: 0.3em;
-  color: #dbe4fc;
-  font-size: 0.86em;
-}
-#tach {
-  height: 0.58em;
-  width: 12em;
-  background: #273651;
-  margin: 0.45em 0;
-  mask: repeating-linear-gradient(
-    90deg,
-    black 0 0.31em,
-    transparent 0.31em 0.4em
-  );
-}
-#tach i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #f7faff 72%, #ffb539 80%, #ff1836 89%);
-  background-size: 12em;
-}
-#drift {
-  color: #ffdb76;
-  font: 1.2em race;
-}
 #count,
 #notice,
 #hint,
@@ -542,24 +424,6 @@ p {
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-}
-#count {
-  top: 27%;
-  font: 6em race;
-  font-style: italic;
-  text-shadow:
-    0 5px 0 #bc1425,
-    0 10px 30px #061021;
-}
-#hint {
-  top: 16%;
-  font-size: 0.94em;
-  padding: 0.3em 0.65em;
-  background: #050d20a8;
-  border-left: 3px solid #ffc547;
-}
-#hint:empty {
-  display: none;
 }
 #notice {
   top: 26%;
@@ -644,44 +508,8 @@ p {
     text-shadow: 0 1px 5px #000;
     font-size: clamp(13px, 1.8vh, 20px);
   }
-  .menu {
-    top: 63%;
-    width: 83%;
-    left: 8.5%;
-    gap: 0.84vh;
-  }
-  .menu button,
-  .menu .action {
-    font-size: clamp(14px, 2.05vh, 22px);
-    height: 5.85vh;
-    padding: 0 1.45em;
-  }
-  .menu .action {
-    font-size: clamp(17px, 2.35vh, 26px);
-    height: 6.6vh;
-  }
-  .best,
   .badge {
     font-size: clamp(10px, 2.5vw, 16px);
-  }
-  .best {
-    gap: 0.4em;
-  }
-  #progress {
-    top: 14%;
-    width: 55%;
-    left: 22.5%;
-  }
-  #hint {
-    top: 20%;
-  }
-  #dash {
-    bottom: 17%;
-    font-size: 12px;
-  }
-  #map {
-    width: 33vw;
-    bottom: 16%;
   }
 }
 @media (pointer: coarse), (max-width: 800px) {
@@ -700,6 +528,63 @@ p {
     left: 3%;
     right: 3%;
     justify-content: space-between;
+  }
+  #steering {
+    position: absolute;
+    inset: -4vh auto -4vh -3vw;
+    width: 48vw;
+    padding-left: 3vw;
+    align-items: center;
+    cursor: grab;
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+  .steering-rail {
+    display: flex;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    width: min(41vw, 224px);
+    height: clamp(50px, 12vh, 68px);
+    border: 1px solid #c1d3eb9e;
+    border-radius: 50px;
+    background: #09152acc;
+    box-shadow:
+      inset 0 2px 5px #0008,
+      0 2px 4px #0006;
+    pointer-events: none;
+  }
+  .steering-rail:before {
+    content: "";
+    position: absolute;
+    inset: 41% 12%;
+    background: repeating-linear-gradient(
+      90deg,
+      #c2d9ff88 0 2px,
+      transparent 2px 8px
+    );
+    border-inline: 3px solid #d4e1f6;
+  }
+  .steering-rail svg {
+    position: relative;
+    width: auto;
+    height: 91%;
+    border-radius: 50%;
+    color: #ebf3ff;
+    background: radial-gradient(#0b192f 50%, #455d7a);
+    filter: drop-shadow(0 2px 3px #0009);
+    transition: transform 120ms ease-out;
+  }
+  .dragging .steering-rail {
+    border-color: #ffdc5e;
+    cursor: grabbing;
+  }
+  .dragging svg {
+    color: #ffe079;
+    transition: none;
+  }
+  .touch > div:last-child {
+    margin-left: auto;
   }
   .touch button,
   #shifter button {
@@ -724,59 +609,6 @@ p {
   }
   #shifter button {
     height: 44px;
-  }
-  #hud:has(.manual) #dash {
-    bottom: calc(7% + clamp(54px, 13vh, 92px) + 45px);
-  }
-}
-@media (orientation: landscape) and (pointer: coarse),
-  (orientation: landscape) and (max-width: 800px) {
-  #map,
-  #dash {
-    bottom: calc(6% + clamp(54px, 13vh, 92px));
-  }
-  #dash {
-    font-size: clamp(10px, 2.6vh, 18px);
-  }
-}
-@media (orientation: landscape) and (max-height: 560px) {
-  .menu button {
-    font-size: 14px;
-    height: 8.3vh;
-  }
-  .menu .action {
-    font-size: 16px;
-    height: 9vh;
-  }
-  .menu {
-    width: 85%;
-    margin-top: 3vh;
-  }
-  .title {
-    width: 80%;
-  }
-  .meta {
-    font-size: 11px;
-  }
-  .best,
-  .badge {
-    font-size: 12px;
-  }
-}
-#vehicle {
-  white-space: nowrap;
-}
-@media (orientation: landscape) and (max-height: 560px) {
-  .menu {
-    width: max(85%, min(35vw, 215px));
-  }
-  .menu button:not(.action) {
-    font-size: clamp(11px, 3.55vh, 14px);
-    padding-inline: 1em;
-    gap: 0.5em;
-  }
-  .menu .action {
-    font-size: clamp(12px, 4.05vh, 16px);
   }
 }
 @media (max-aspect-ratio: 3/5) {

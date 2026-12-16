@@ -80,7 +80,7 @@ function cedar() {
   });
 }
 const vec = (...args) => new T.Vector3(...args);
-export function createScene(canvas) {
+export function createScene(canvas, reduceMotion) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -433,7 +433,11 @@ export function createScene(canvas) {
   window.addEventListener("resize", resize);
   render.select = select;
   return render;
-  function render(p, view, battle, dt) {
+  function render(p, view, battle, dt, intro = null, zoom = 1) {
+    if (cam.zoom !== zoom) {
+      cam.zoom = zoom;
+      cam.updateProjectionMatrix();
+    }
     let { s, w, dir, slip } = p,
       r = at(s),
       a = r.a + dir + slip;
@@ -442,12 +446,24 @@ export function createScene(canvas) {
     player.rotation.set(-Math.atan(r.slope), -r.a, 0, "YXZ");
     player.rotateY(-dir - slip);
     player.update(p.braking, p.yaw, slip, p.load, p, dt);
-    player.visible = view !== 2;
+    player.visible = intro != null || view !== 2;
     if (opponent) opponent.visible = battle && Math.abs(p.op - s) < 200;
     if (opponent?.visible) {
       opponent.position.set(...point(p.op, p.ow));
-      opponent.update(false, 0, 0, 0, { s: p.op, v: p.ov, steer: 0 }, dt);
-      opponent.rotation.set(-at(p.op).slope, -at(p.op).a, 0, "YXZ");
+      opponent.update(
+        p.rivalBraking,
+        0,
+        0,
+        0,
+        { s: p.op, v: p.ov, steer: p.rivalYaw },
+        dt,
+      );
+      opponent.rotation.set(
+        -at(p.op).slope,
+        -at(p.op).a - p.rivalYaw,
+        0,
+        "YXZ",
+      );
     }
     lamp.copy(player.position);
     heading.set(Math.sin(a), 0, -Math.cos(a));
@@ -473,9 +489,22 @@ export function createScene(canvas) {
       p.yaw * 0.022,
       "YXZ",
     );
-    if (p.hit > 0.2)
-      cam.position.y += Math.sin(p.hit * 180) * (p.hit - 0.2) * 0.31;
-    let vf = Math.tan((cam.fov * Math.PI) / 360);
+    if (intro != null) {
+      // The start grid faces -Z. Slide along the outside of the player's lane.
+      const distance = Math.max(3.45, 3.6 / cam.aspect);
+      cam.position
+        .copy(player.position)
+        .add(vec(-2.9 + intro, 1.12 - intro * 0.32, -distance));
+      cam.lookAt(player.position.clone().add(vec(0, 0.44, -0.45)));
+      target = Math.PI + cam.rotation.y;
+    }
+    if (!reduceMotion.matches) {
+      if (p.hit > 0.2)
+        cam.position.y += Math.sin(p.hit * 180) * (p.hit - 0.2) * 0.31;
+      if (p.bump > 0)
+        cam.position.y += Math.sin((0.24 - p.bump) * 85) * p.bump * 0.18;
+    }
+    let vf = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom;
     bg.repeat.set(
       Math.atan(vf * cam.aspect) * 0.628,
       Math.min(0.89, vf * 1.32),

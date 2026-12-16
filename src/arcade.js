@@ -19,86 +19,111 @@ function arc(a, b, r) {
 }
 export function dial() {
   const ticks = [];
-  for (let i = 0; i <= 45; i++) {
-    const deg = 151 + i * 5;
-    const major = i % 5 === 0;
-    const color = i >= 36 ? "#ff4837" : "#f4f8ff";
-    ticks.push(
-      '<path stroke="' +
-        color +
-        '" stroke-width="' +
-        (major ? 3 : 1.4) +
-        '" d="M' +
-        polar(deg, 106).join(" ") +
-        " L" +
-        polar(deg, major ? 92 : 99).join(" ") +
-        '"/>',
-    );
+  for (let i = 0; i <= 90; i++) {
+    const deg = 150 + (i * 8) / 3;
+    const major = i % 10 === 0;
+    const color = i >= 74 ? "#ff523e" : "#f3f8ff";
+    const point = (r) => polar(deg, r).join(" ");
+    ticks.push(`<path stroke="${color}" stroke-width="${major ? 3.4 : 1.35}"
+       d="M${point(116)} L${point(major ? 101 : i % 5 ? 110 : 106)}"/>`);
     if (major) {
-      const [x, y] = polar(deg, 80);
+      const [x, y] = polar(deg, 84);
       ticks.push(
-        '<text x="' +
-          x +
-          '" y="' +
-          (y + 6) +
-          '" fill="' +
-          color +
-          '" font-family="race" font-size="19" text-anchor="middle" stroke="none">' +
-          i / 5 +
-          "</text>",
+        `<text x="${x}" y="${y + 8}" fill="${color}">${i / 10}</text>`,
       );
     }
   }
   $("dial").innerHTML = `<defs>
- <radialGradient id="face"><stop stop-color="#233350"/><stop offset=".74" stop-color="#050915"/><stop offset="1" stop-color="#10192b"/></radialGradient>
+ <radialGradient id="face"><stop stop-color="#293246"/><stop offset=".63" stop-color="#090c14"/><stop offset="1" stop-color="#202837"/></radialGradient>
  <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#f9fbff"/><stop offset=".23" stop-color="#70839b"/><stop offset=".65" stop-color="#151e32"/><stop offset="1" stop-color="#cad5e6"/></linearGradient>
- <linearGradient id="revColor"><stop stop-color="#93e1ff"/><stop offset=".65" stop-color="#ffed93"/><stop offset="1" stop-color="#fa381e"/></linearGradient></defs>
- <path d="${arc(150, 386, 122)} L235 193 H55 Z" stroke="#050a14" stroke-width="6" fill="url(#face)" fill-opacity=".92"/>
- <path d="${arc(150, 386, 122)}" stroke="url(#rim)" stroke-width="5"/>
- <path d="${arc(151, 376, 112)}" stroke="#36485e" stroke-width="8"/>
- <path d="${arc(331, 376, 112)}" stroke="#bb1423" stroke-width="8"/>
- <path id="rev" d="${arc(151, 376, 112)}"  stroke="url(#revColor)" stroke-width="8"/>
- ${ticks.join("")}
- <text x="141" y="86" font-size="11" text-anchor="middle" stroke="none" fill="#adbbd7" font-family="bar" letter-spacing="1">×1000 r/min</text>
- <g id="needle"><path fill="#e32022" stroke="#470913" d="M116 126 143 126 246 130 143 134 116 134Z"/><path d="M141 130H240" stroke="#ffbf73" stroke-width="1.6"/></g>
- <circle cx="141" cy="130" r="12" fill="#101722" stroke="url(#rim)" stroke-width="4"/>
- <path d="M70 147H271L256 199H55Z" fill="#050914" stroke="#8a98ad" stroke-width="2"/>
- <path d="M60 152H255L241 194H46Z" fill="#111d31"/>
- <path d="M26 135H93L74 203H7Z" fill="#d80d26" stroke="#f6f8ff" stroke-width="3"/>
- <path d="M30 139H87L81 160H24Z" fill="#ff3b38"/>
- `;
+ </defs>
+ <path d="${arc(150, 390, 126)} L226 204 H56 Z" fill="url(#face)" fill-opacity=".85"/>
+ <path d="${arc(150, 390, 126)}" stroke="url(#rim)" stroke-width="3"/>
+ <path d="${arc(150, 390, 120)}" stroke="#8cabc8" stroke-width="1.3"/>
+ <path d="${arc(150 + (240 * 7400) / 9000, 390, 120)}" stroke="#f32c25" stroke-width="7"/>
+ <g text-anchor="middle" font-family="tech" font-size="22">${ticks.join("")}</g>
+ <g fill="#dfeaff" text-anchor="middle" font-family="bar" font-size="19" letter-spacing="2">
+   <text x="141" y="90">rpm</text><text x="141" y="109">×1000</text>
+ </g>
+ <g id="needle"><path fill="#ff291c" stroke="#730813" d="M108 125 141 124 266 129 266 132 141 136 108 135Z"/><path d="M141 129H263" stroke="#ffac73" stroke-width="2"/></g>
+ <circle cx="141" cy="130" r="11" fill="#101722" stroke="url(#rim)" stroke-width="3"/>`;
 }
 export function tach(rpm) {
   $("needle").setAttribute(
     "transform",
-    "rotate(" + (151 + rpm * 0.025) + " 141 130)",
-  );
-  $("rev").setAttribute(
-    "stroke-dasharray",
-    (rpm / 9000) * 140 * Math.PI + " 500",
+    `rotate(${150 + (rpm * 240) / 9000} 141 130)`,
   );
   $("gear").classList.toggle("shift", rpm > 7400);
+  $("rpm").textContent = Math.round(rpm) + " RPM";
 }
-export function flash(el, value, opts, split) {
-  if (el.dataset.id === String(value) && el.hasChildNodes()) return;
+
+// The launch lens widens briefly, then returns to the selected driving view.
+export function launchZoom(elapsed) {
+  if (elapsed >= 0.6) return 1;
+  const pulse =
+    elapsed < 0.1 ? 1 - (1 - elapsed / 0.1) ** 2 : ((0.6 - elapsed) / 0.5) ** 3;
+  return 1 - 0.068 * pulse;
+}
+
+function startSignal(value, type) {
+  const launch = type === "launch";
+  const lights = [3, 2, 1]
+    .map((n) => `<i class="${launch || n >= value ? "lit" : ""}"></i>`)
+    .join("");
+  const wing = `<svg viewBox="0 0 160 88" aria-hidden="true">
+    <path fill="currentColor" d="M0 31 110 27 122 41 18 38Z M15 50 122 47 110 61 36 57Z"/>
+    <path fill="#ffffff" d="M0 34 116 32 120 36Z M17 54 120 50 116 55Z"/>
+    <path fill="currentColor" d="M100 12h11l27 32-27 32h-11l27-32z" opacity=".65"/>
+    <path fill="#fff" d="M114 5h15l31 39-31 39h-15l31-39z"/>
+  </svg>`;
+  return `<div class="signal ${type}">
+    <div class="lamps" aria-hidden="true">${lights}</div>
+    <div class="impact" aria-hidden="true"></div>
+    <div class="wings" aria-hidden="true">${wing}${wing}</div>
+    <div class="cut"><strong>${value}</strong></div>
+  </div>`;
+}
+
+export function flash(el, value, split) {
+  if (el.dataset.id === String(value) && (!value || el.hasChildNodes())) return;
   el.dataset.id = value;
   if (!value) {
-    if (el.firstChild) el.replaceChildren();
+    el.replaceChildren();
     return;
   }
-  const passing = !!split,
-    go = value === "GO!";
-  const word = passing ? "CHECK POINT" : go ? "GO!" : value;
-  const type = passing ? "check" : go ? "launch" : "ready";
-  const sub = passing
-    ? "區段 0" + value.slice(-1) + "　" + split
-    : go
-      ? "全速出擊"
-      : (opts.battle ? "雙車對決" : "計時挑戰") +
-        "　／　" +
-        (opts.ae86 ? "AE86" : "EVO VI");
-  el.innerHTML = `<div class="cut ${type}"><div class="blast"></div><div class="headline">${!passing && !go ? "<i>READY</i>" : ""}<strong>${word}</strong>${passing ? "<em>+65 SEC</em>" : ""}</div><div class="subtitle">${sub}</div></div>`;
+  const type = split
+    ? "check"
+    : value === "GO!"
+      ? "launch"
+      : value === "FINISH"
+        ? "finish"
+        : "ready";
+  if (type === "ready" || type === "launch") {
+    el.innerHTML = startSignal(value, type);
+    return;
+  }
+  const word = split ? "CHECK POINT" : value;
+  const sub = split
+    ? `<small>區段 ${value.slice(-1)}　${split}　<b>+65 SEC</b></small>`
+    : "";
+  el.innerHTML = `<div class="cut ${type}"><strong>${word}</strong>${sub}</div>`;
 }
+
+export function driverName(value) {
+  return (
+    Array.from(String(value ?? "").trim())
+      .slice(0, 8)
+      .join("") || "PLAYER"
+  );
+}
+
+export function splitDelta(splits, bestSplits) {
+  const i = splits.length - 1;
+  if (i < 0 || bestSplits?.[i] == null) return null;
+  // Match the milliseconds shown by the two clocks.
+  return Math.floor(1000 * splits[i]) - Math.floor(1000 * bestSplits[i]);
+}
+
 export function turnSign(t, p, limit) {
   const hint = $("hint");
   hint.hidden = !t;

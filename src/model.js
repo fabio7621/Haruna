@@ -108,6 +108,13 @@ export function initial(ae86 = false) {
     op: 0,
     ov: 0,
     ow: 1.9,
+    attackSide: 0,
+    rivalBraking: false,
+    rivalYaw: 0,
+    contact: false,
+    push: 0,
+    rivalPush: 0,
+    bump: 0,
     shift: 0,
     braking: false,
   };
@@ -201,6 +208,11 @@ export function tick(
   p.s += ds;
   p.dir = clamp(dir + p.yaw * dt - ds * k, -0.82, 0.82);
   p.w += Math.sin(p.dir) * p.v * dt;
+  if (battle) {
+    p.w += p.push * dt;
+    p.push *= Math.exp(-6 * dt);
+    p.bump = Math.max(0, p.bump - dt);
+  }
   p.hit = Math.max(0, p.hit - dt);
   p.braking = brake || hand;
   p.handbrake = hand;
@@ -219,31 +231,145 @@ export function tick(
     }
   }
   if (Math.abs(p.slip) > 0.18 && v > 10 && p.hit === 0) p.dist += ds;
-  if (battle) {
-    const t = nextTurn(p.op),
-      goal = t
-        ? Math.min(
-            36,
-            Math.sqrt(
-              ((limit(t) / 3.6) * 0.82) ** 2 +
-                16 * Math.max(0, t[0] - p.op - 7),
-            ),
-          )
-        : 40;
-    p.ov = clamp(p.ov + clamp(goal - p.ov, -9, 4.9) * dt, 0, 40);
-    p.op += p.ov * dt;
-    p.ow = blend(p.ow, 1.4 + Math.tanh(at(p.op).k * 80) * 1.35, 1.8);
-    if (Math.abs(p.op - p.s) < 4.4 && Math.abs(p.ow - p.w) < 1.85) {
-      if (Math.abs(p.op - p.s) > 3.9) {
-        if (p.s < p.op) {
-          p.s = p.op - 4.4;
-          p.v = Math.min(p.v, p.ov);
-        } else {
-          p.op = p.s - 4.4;
-          p.ov = Math.min(p.v, p.ov);
-        }
-      } else
-        p.w = clamp(p.ow + Math.sign(p.w - p.ow || -1) * 1.85, -4.52, 4.52);
+  if (battle) driveRival(p, dt);
+}
+
+// Attack the open side on approach, then hold that side until both cars clear.
+function driveRival(p, dt) {
+  const gap = p.s - p.op;
+  const turn = nextTurn(p.op);
+  const chase = clamp(gap / 22, 0, 1);
+  const straight = (turn ? 36 : 40) + 6 * chase;
+  const goal = turn
+    ? Math.min(
+        straight,
+        Math.sqrt(
+          ((limit(turn) / 3.6) * (0.82 + 0.055 * chase)) ** 2 +
+            16 * Math.max(0, turn[0] - p.op - 7 + 4 * chase),
+        ),
+      )
+    : straight;
+  const acceleration = p.op < 90 ? 6.6 : 4.9 + 1.65 * chase;
+  p.rivalBraking = goal < p.ov - 0.25;
+  p.ov += clamp(goal - p.ov, -9 * dt, acceleration * dt);
+  p.op += p.ov * dt;
+
+  const curve = at(p.op + 12).k;
+  if (gap > 40 || gap < -9) p.attackSide = 0;
+  if (gap > 4 && gap < 32 && (!p.attackSide || p.attackSide * p.w > 1.6)) {
+    // Prefer the apex if there is room, otherwise take the outside.
+    p.attackSide =
+      Math.abs(p.w) > 0.9
+        ? -Math.sign(p.w)
+        : Math.sign(curve || p.ow - p.w || 1);
+  }
+  const line = p.attackSide
+    ? p.attackSide * 3.15
+    : 1.35 + 1.45 * Math.tanh(curve * 80);
+  const lateral = clamp((line - p.ow) * 2.6, -5, 5);
+  p.ow = clamp(p.ow + (lateral + p.rivalPush) * dt, -4.45, 4.45);
+  p.rivalPush *= Math.exp(-6 * dt);
+  const heading = Math.atan2(lateral, Math.max(14, p.ov));
+  p.rivalYaw += (heading - p.rivalYaw) * (1 - Math.exp(-12 * dt));
+  p.contact = false;
+  if (Math.abs(p.s - p.op) < 6) resolveContact(p, lateral);
+}
+
+// Oriented footprints in the same ground plane as point(), with -Z forward.
+// Mesh bounds include the mirrors. The AE86 origin is aft of its centre.
+function footprint(s, w, yaw, ae86) {
+  const road = at(s),
+    sin = Math.sin(road.a),
+    cos = Math.cos(road.a);
+  const fx = Math.sin(road.a + yaw),
+    fz = Math.cos(road.a + yaw);
+  const offset = ae86 ? 0.075 : 0.013;
+  return {
+    x: road.x + w * cos + fx * offset,
+    z: -road.z - w * sin + fz * offset,
+    fx,
+    fz,
+    sin,
+    cos,
+    scale: 1 - road.k * w,
+    halfLength: ae86 ? 2.17 : 2.245,
+    halfWidth: ae86 ? 1 : 1.05,
+  };
+}
+
+function radius(car, x, z) {
+  return (
+    car.halfLength * Math.abs(x * car.fx + z * car.fz) +
+    car.halfWidth * Math.abs(x * car.fz - z * car.fx)
+  );
+}
+
+// Test both axes of both cars. The shortest overlapping projection gives
+// the contact normal, pointing from the rival towards the player's car.
+function overlap(a, b) {
+  const dx = a.x - b.x,
+    dz = a.z - b.z;
+  let depth = Infinity,
+    nx,
+    nz;
+  function axis(x, z) {
+    const distance = dx * x + dz * z;
+    const penetration = radius(a, x, z) + radius(b, x, z) - Math.abs(distance);
+    if (penetration < depth) {
+      const sign = distance < 0 ? -1 : 1;
+      depth = penetration;
+      nx = x * sign;
+      nz = z * sign;
     }
+  }
+  axis(a.fx, a.fz);
+  axis(a.fz, -a.fx);
+  axis(b.fx, b.fz);
+  axis(b.fz, -b.fx);
+  return depth > 0 ? { depth, nx, nz } : null;
+}
+
+function resolveContact(p, lateral) {
+  // Re-project after each correction because the road bends and one car
+  // may be pinned against a rail. Only apply the impact impulse once.
+  for (let pass = 0; pass < 6; pass++) {
+    const a = footprint(p.s, p.w, p.dir + p.slip, p.ae86);
+    const b = footprint(p.op, p.ow, p.rivalYaw, false);
+    const hit = overlap(a, b);
+    if (!hit) return;
+    p.contact = true;
+    const { depth, nx, nz } = hit;
+    const forward = nx * a.sin + nz * a.cos;
+    const side = nx * a.cos - nz * a.sin;
+    const rivalForward = nx * b.sin + nz * b.cos;
+    const rivalSide = nx * b.cos - nz * b.sin;
+    if (!pass) {
+      const alongTravel = forward * Math.cos(p.dir) + side * Math.sin(p.dir);
+      const closing =
+        p.ov * b.scale * rivalForward +
+        (lateral + p.rivalPush) * rivalSide -
+        p.v * alongTravel -
+        p.push * side;
+      if (closing > 0) {
+        // Equal masses, a little restitution. Lateral impulses decay with grip.
+        const impulse = 0.56 * closing;
+        p.v = clamp(p.v + impulse * alongTravel, 0, 63);
+        p.ov = clamp(p.ov - (impulse * rivalForward) / b.scale, 0, 63);
+        p.push = clamp(p.push + impulse * side, -6, 6);
+        p.rivalPush = clamp(p.rivalPush - impulse * rivalSide, -6, 6);
+        if (closing > 1.4 && !p.bump) p.bump = 0.24;
+      }
+    }
+
+    // Split the correction, giving any blocked lateral motion to the other car.
+    const move = (depth + 0.002) / 2;
+    p.s += (move * forward) / a.scale;
+    p.op -= (move * rivalForward) / b.scale;
+    const w = p.w + move * side,
+      ow = p.ow - move * rivalSide;
+    const blocked = w - clamp(w, -4.52, 4.52);
+    const rivalBlocked = ow - clamp(ow, -4.45, 4.45);
+    p.ow = clamp(ow - blocked, -4.45, 4.45);
+    p.w = clamp(w - rivalBlocked, -4.52, 4.52);
   }
 }

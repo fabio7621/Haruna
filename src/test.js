@@ -57,6 +57,7 @@ for (let ae86 of [false, true])
         mode === "mt",
         mode === "duel",
       );
+      if (mode === "duel") checkClearance(p);
       if (!hit && p.hit) {
         hits++;
         hitlist.push(Math.floor(p.s));
@@ -163,3 +164,224 @@ for (const steer of [-1, 0, 0.8]) {
 rollWheels(evoWheels, { s: 0, v: 0, steer: 0, handbrake: false }, 0);
 assert.ok(evoWheels.every((w) => w.spin.rotation.x === 0));
 console.log("EVO wheel alignment, steering, handbrake and reset OK");
+
+import { driverName, splitDelta } from "./arcade.js";
+assert.equal(driverName("  "), "PLAYER");
+assert.equal(driverName("  夜行車手  "), "夜行車手");
+assert.equal(driverName("123456789"), "12345678");
+assert.equal(splitDelta([], [55]), null);
+assert.equal(splitDelta([55], undefined), null);
+assert.equal(splitDelta([53.5, 109.25], [54, 110]), -750);
+assert.equal(splitDelta([56.02], [55]), 1020);
+console.log("Driver name and checkpoint comparisons OK");
+
+import { createReactions, drivers, columns } from "./reactions.js";
+for (const driver of drivers) {
+  for (const kind of Object.keys(columns))
+    assert.equal(new Set(driver[kind]).size, 3);
+}
+const react = createReactions(),
+  race = initial();
+race.s = 5;
+assert.equal(react(race, true, 1), null);
+race.op = 6;
+assert.equal(react(race, true, 2), null); // briefly alongside
+race.op = 8;
+assert.equal(react(race, true, 3), "passed");
+race.s = 12;
+race.contact = true;
+assert.equal(react(race, true, 4), "impact");
+assert.equal(react(race, true, 4.4), null);
+assert.equal(react(race, true, 5), "lead"); // queued behind the bump
+assert.equal(react(race, true, 9), null); // sustained contact
+race.contact = false;
+race.op = 25;
+assert.equal(react(race, false, 10), null);
+race.hit = 0.54;
+assert.equal(react(race, false, 11), "impact");
+race.hit = 0;
+react(race, false, 12);
+race.hit = 0.54;
+assert.equal(react(race, false, 13), null);
+assert.equal(createReactions()(initial(), true, 0), null);
+
+const coast = { axis: 0, gas: false, brake: false, hand: false };
+for (const side of [-1, 1]) {
+  const car = Object.assign(initial(), {
+    s: 22,
+    w: side * 1.9,
+    ow: side * 1.9,
+    v: 17,
+    ov: 26,
+  });
+  let contact = false;
+  for (let i = 0; i < 300; i++) {
+    tick(car, coast, 1 / 120, true, false, true);
+    contact ||= car.contact;
+    assert.ok(Math.abs(car.ow) < 4.53);
+  }
+  assert.ok(car.op > car.s && !contact, "rival should use open lane");
+}
+const bump = Object.assign(initial(), {
+  s: 10,
+  op: 5.55,
+  w: 0,
+  ow: 0,
+  v: 10,
+  ov: 20,
+});
+tick(bump, coast, 1 / 120, true, false, true);
+assert.ok(bump.contact && bump.s - bump.op >= 4.39);
+console.log("Rival passes, contact, dialogue timing and lead changes OK");
+
+import { bindSteering } from "./steering.js";
+{
+  const wheel = { clientWidth: 52, style: {} };
+  const rail = { clientWidth: 180, querySelector: () => wheel };
+  let captured;
+  const pad = {
+    querySelector: () => rail,
+    classList: { add() {}, remove() {} },
+    setPointerCapture(id) {
+      captured = id;
+    },
+    hasPointerCapture(id) {
+      return captured === id;
+    },
+    releasePointerCapture() {
+      captured = null;
+    },
+  };
+  const drag = bindSteering(pad);
+  const touch = (clientX, pointerId = 2) => ({
+    pointerId,
+    clientX,
+    button: 0,
+    isPrimary: false,
+    preventDefault() {},
+  });
+  for (const end of [
+    "onpointerup",
+    "onpointercancel",
+    "onlostpointercapture",
+    "reset",
+  ]) {
+    pad.onpointerdown(touch(85));
+    pad.onpointermove(touch(82));
+    assert.equal(drag.axis, 0);
+    pad.onpointermove(touch(119));
+    assert.equal(drag.axis, 0.5);
+    pad.onpointerdown(touch(150, 3));
+    pad.onpointermove(touch(110, 3));
+    pad.onpointerup(touch(110, 3));
+    assert.equal(drag.axis, 0.5);
+    pad.onpointermove(touch(0));
+    assert.equal(drag.axis, -1);
+    pad.onpointermove(touch(350));
+    assert.equal(drag.axis, 1);
+    if (end === "reset") drag.reset();
+    else pad[end](touch(350));
+    pad.onpointermove(touch(12));
+    assert.equal(drag.axis, 0);
+    assert.equal(wheel.style.transform, "");
+    assert.equal(captured, null);
+  }
+}
+
+import { flash, launchZoom } from "./arcade.js";
+{
+  const plate = {
+    dataset: {},
+    hasChildNodes() {
+      return !!this.innerHTML;
+    },
+    replaceChildren() {
+      this.innerHTML = "";
+    },
+  };
+  for (const [value, lit] of [
+    [3, 1],
+    [2, 2],
+    [1, 3],
+    ["GO!", 3],
+  ]) {
+    flash(plate, value);
+    assert.equal(plate.innerHTML.match(/class="lit"/g).length, lit);
+    assert.ok(plate.innerHTML.includes(`<strong>${value}</strong>`));
+    assert.equal(plate.innerHTML.includes("launch"), value === "GO!");
+  }
+  flash(plate, "");
+  assert.equal(plate.innerHTML, "");
+  flash(plate, "FINISH");
+  assert.ok(!plate.innerHTML.includes("lamps"));
+  assert.equal(launchZoom(0), 1);
+  assert.ok(launchZoom(0.1) < launchZoom(0.3));
+  assert.equal(launchZoom(0.6), 1);
+  assert.equal(launchZoom(60), 1);
+}
+console.log("Countdown lights, launch zoom and finish plate OK");
+
+// Cross-check against the measured mesh bounds using Three's 3D box test.
+// Use the same pitch/yaw order as the renderer, independently of the solver.
+import { OBB } from "three/addons/math/OBB.js";
+import { point } from "./model.js";
+function chassis(s, w, yaw, ae86) {
+  const road = at(s);
+  const pose = new T.Matrix4()
+    .makeRotationFromEuler(
+      new T.Euler(-Math.atan(road.slope), -road.a, 0, "YXZ"),
+    )
+    .multiply(new T.Matrix4().makeRotationY(-yaw));
+  pose.setPosition(...point(s, w));
+  return new OBB(
+    new T.Vector3(0, 0.7, ae86 ? -0.075 : -0.013).applyMatrix4(pose),
+    new T.Vector3(ae86 ? 0.967 : 1.024, 0.65, ae86 ? 2.149 : 2.222),
+    new T.Matrix3().setFromMatrix4(pose),
+  );
+}
+function checkClearance(p) {
+  if (Math.abs(p.s - p.op) > 6) return;
+  const player = chassis(p.s, p.w, p.dir + p.slip, p.ae86);
+  const rival = chassis(p.op, p.ow, p.rivalYaw, false);
+  assert.ok(!player.intersectsOBB(rival), "overlap at " + JSON.stringify(p));
+  assert.ok(Math.abs(p.w) <= 4.53 && Math.abs(p.ow) <= 4.45);
+}
+for (const ae86 of [true, false]) {
+  function run(start, onImpact) {
+    const p = Object.assign(initial(ae86), start);
+    let hit = false;
+    for (let i = 0; i < 180; i++) {
+      tick(p, coast, 1 / 120, true, false, true);
+      checkClearance(p);
+      if (!hit && p.contact) {
+        hit = true;
+        onImpact(p);
+      }
+    }
+    assert.ok(hit, "missed collision " + JSON.stringify(start));
+  }
+  // Both directions of a rear-end impact at high closing speed.
+  run({ s: 40, op: 45, w: 1.35, ow: 1.35, v: 62, ov: 0 }, (p) =>
+    assert.ok(p.s < p.op && p.v < p.ov && p.ov > 0 && p.bump),
+  );
+  run({ s: 45, op: 40, w: 0, ow: 0, v: 0, ov: 40 }, (p) =>
+    assert.ok(p.s > p.op && p.ov < p.v && p.v > 0 && p.bump),
+  );
+  run({ s: 40, op: 40, w: -0.82, ow: 1.35, dir: 0.14, v: 30, ov: 30 }, (p) =>
+    assert.ok(p.push < 0 && p.rivalPush > 0 && p.ow - p.w > 2.17),
+  );
+  run({ s: 40, op: 40, w: 2.43, ow: 4.45, dir: 0.14, v: 30, ov: 30 }, (p) =>
+    assert.ok(p.w < 2.43 && p.ow <= 4.45),
+  );
+  // Drifting wide and nose-to-tail on the compressed inside of the hairpin.
+  run(
+    { s: 2954, op: 2954, w: -1.25, ow: 1.35, slip: 0.53, v: 30, ov: 30 },
+    (p) => assert.ok(p.ow - p.w > 2.6),
+  );
+  run({ s: 2954, op: 2958.7, w: -4.45, ow: -4.45, v: 18, ov: 18 }, (p) =>
+    assert.ok(p.op - p.s > 4.7),
+  );
+}
+console.log(
+  "Both cars clear 3D bounds after rear, side, rail and drift impacts",
+);

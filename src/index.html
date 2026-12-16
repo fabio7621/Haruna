@@ -1,33 +1,118 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>榛名山｜TOUGE RUSH</title><style>/*CSS*/</style></head>
 <body>
-<img id="sky" hidden src="@sky@" alt="">
+<section id="boot" role="status" aria-label="遊戲載入中">
+  <img id="sky" src="@sky@" alt="">
+  <div class="boot-title">
+    <div class="logo"><svg viewBox="0 0 70 38"><path fill="currentColor" d="M0 35 35 3l9 12L56 5l14 30H57L52 19 33 35H20L37 20l-4-5L11 35Z"/></svg>TOUGE<i>RUSH</i></div>
+    <div class="boot-course">HARUNA DOWNHILL</div>
+  </div>
+  <div class="boot-meter">
+    <div class="boot-track" aria-hidden="true"><i></i></div>
+    <div class="boot-label">NOW LOADING</div>
+  </div>
+  <div class="credit">
+    <svg role="img" aria-label="GitHub" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>
+    <span>made by fabio7621 &amp; Ai</span>
+  </div>
+</section>
 <canvas id="game"></canvas>
-<section id="home">
-<header><div class="logo"><svg viewBox="0 0 70 38"><path fill="currentColor" d="M0 35 35 3l9 12L56 5l14 30H57L52 19 33 35H20L37 20l-4-5L11 35Z"/></svg>TOUGE<i>RUSH</i></div>
-<nav><button id="preview" aria-label="試聽 REDLINE 33" title="試聽 REDLINE 33"><span id="previewIcon"></span><div>REDLINE 33<small id="previewText">EUROBEAT　160 BPM</small></div><i></i></button><button id="sound" aria-label="音效" title="音效"></button><button id="settings" data-i="gear" aria-label="遊戲設定" title="遊戲設定"></button><button id="fullscreen" data-i="full" aria-label="全螢幕" title="全螢幕"></button></nav></header>
+<section id="home" inert>
+<header><button id="profile" title="編輯玩家字卡（P）" aria-label="編輯玩家字卡">
+  <span class="portrait"></span>
+  <span class="identity"><span>DRIVER <b data-name></b> <small>Lv. <i data-level></i></small></span>
+    <span class="personal">個人最佳 <strong data-best></strong></span></span>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20l-5 1z M13 7l4 4"/></svg>
+</button><div class="logo"><svg viewBox="0 0 70 38"><path fill="currentColor" d="M0 35 35 3l9 12L56 5l14 30H57L52 19 33 35H20L37 20l-4-5L11 35Z"/></svg>TOUGE<i>RUSH</i></div>
+<nav><button id="sound" aria-label="音效" title="音效"></button><button id="settings" data-i="gear" aria-label="遊戲設定" title="遊戲設定"></button><button id="fullscreen" data-i="full" aria-label="全螢幕" title="全螢幕"></button></nav></header>
 <main>
 <div class="title"><img src="@title@" alt="榛名山"><b>下行</b></div>
 <div class="english">HARUNA DOWNHILL</div>
 <div class="meta"><span data-i="moon"></span>夜間<em></em><span data-i="route"></span>5.2 km<em></em><span data-i="flag"></span>4 區段</div>
 <div class="menu">
-<button class="action" id="start"><span data-i="flag"></span><span class="startType">開始競速</span><span class="push" data-i="double"></span></button>
-<button id="vehicle" title="切換 AE86 與 EVO VI（V）"><span data-i="auto"></span>選擇車輛<strong id="carLabel" aria-live="polite">AE86</strong><span data-i="switch"></span></button>
-<button id="mode"><span id="modeIcon"></span><span id="modeLabel">計時挑戰</span><span class="push" data-i="switch"></span></button>
-<button id="help"><span data-i="pad"></span>操作說明<span class="push" data-i="right"></span></button>
+  <div class="mode-title">模式選擇 <span>MODE SELECT</span></div>
+  <div class="modes" role="group" aria-label="模式選擇">
+    <button id="timeAttack" aria-label="計時挑戰">
+      <span class="clock-art" aria-hidden="true"><i></i></span>
+      <span class="mode-copy">計時挑戰<small>TIME ATTACK</small></span>
+    </button>
+    <button id="mode" aria-label="雙車追走">
+      <span class="portrait rival-face" aria-hidden="true"></span>
+      <span class="mode-copy">雙車追走<small>VS BATTLE</small></span>
+    </button>
+  </div>
+  <button class="action" id="start" aria-label="開始競速"><span data-i="flag"></span><span class="startType">開始競速</span><small>START</small><span class="push" data-i="double"></span></button>
 </div></main>
-<footer><div class="best"><span data-i="trophy"></span>個人最佳<strong id="best">--'--"---</strong></div>
-<div class="badge" id="evoBrand"><svg viewBox="0 0 44 39"><path fill="currentColor" d="M22 0 29.33 12.7 22 25.4 14.67 12.7ZM7.33 25.4H22L14.67 38H0ZM22 25.4H36.67L44 38H29.33Z" fill-rule="evenodd"/></svg><div><small>MITSUBISHI</small>LANCER EVOLUTION <i>VI</i></div></div><div class="badge" id="truenoBrand"><svg viewBox="0 0 48 36" style="stroke:currentColor;stroke-width:3"><ellipse cx="24" cy="18" rx="22" ry="14"/><ellipse cx="24" cy="18" rx="6" ry="14"/><ellipse cx="24" cy="11" rx="15" ry="6"/></svg><div><small>TOYOTA</small>SPRINTER TRUENO <i>AE86</i></div></div></footer>
+<footer><button id="preview" aria-label="試聽 REDLINE 33" title="試聽 REDLINE 33"><span id="previewIcon"></span><div>REDLINE 33<small id="previewText">EUROBEAT　160 BPM</small></div><i></i></button>
+<button id="help" aria-label="操作說明" title="操作說明"><span data-i="pad"></span><span>操作說明</span></button>
+<div id="gearbox" role="group" aria-label="變速箱" title="切換變速箱（T）">
+  <button id="auto"><b>AT</b> 自排</button>
+  <button id="manual"><b>MT</b> 手排</button>
+</div>
+<button id="vehicle" title="切換 AE86 與 EVO VI（V）"><span class="swap">選擇車輛 <span data-i="switch"></span></span><b id="modelCode"></b><div class="badge" id="evoBrand"><svg viewBox="0 0 44 39"><path fill="currentColor" d="M22 0 29.33 12.7 22 25.4 14.67 12.7ZM7.33 25.4H22L14.67 38H0ZM22 25.4H36.67L44 38H29.33Z" fill-rule="evenodd"/></svg><div><small>MITSUBISHI</small>LANCER EVOLUTION <i>VI</i></div></div><div class="badge" id="truenoBrand"><svg viewBox="0 0 48 36" style="stroke:currentColor;stroke-width:3"><ellipse cx="24" cy="18" rx="22" ry="14"/><ellipse cx="24" cy="18" rx="6" ry="14"/><ellipse cx="24" cy="11" rx="15" ry="6"/></svg><div><small>TOYOTA</small>SPRINTER TRUENO <i>AE86</i></div></div></button>
+</footer>
 </section>
+<template id="driverCard">
+  <div class="driver-card">
+    <div class="portrait"></div>
+    <div class="driver-info">
+      <div class="driver-tag">DRIVER <span data-car></span></div>
+      <b data-name></b>
+      <div class="personal">個人最佳 <strong data-best></strong></div>
+    </div>
+    <div class="level">車手等級<b data-level></b></div>
+  </div>
+</template>
 <section id="hud" hidden>
 <div id="shade"></div>
-<div class="times"><div class="clockFace"><label>TIME</label><b id="left"></b></div><div class="timerLine"><label>TOTAL</label><b id="elapsed"></b></div><div id="rival"></div></div>
+<div id="intro" hidden>
+  <div class="course-title">榛名山・下行・晴・夜</div>
+  <div id="entry"></div>
+  <button id="skip">略過 <span data-i="double"></span></button>
+</div>
+<div class="times">
+  <div id="raceType"></div>
+  <div class="clockFace"><div><div class="strip">TOTAL TIME</div><b id="elapsed"></b></div>
+    <div class="time-left">TIME LEFT<b id="left"></b></div>
+  </div>
+  <div class="sections"><div class="strip">SECTION TIME</div>
+    <div id="sectionTimes"><div></div><div></div><div></div><div></div></div>
+  </div>
+</div>
+<div class="records">
+  <div class="personal-records">
+  <div class="strip">RECORDS</div>
+  <div class="stat">個人最佳<b data-best></b></div>
+  <div class="strip">DIFFERENTIAL</div>
+  <div class="stat">過點時差<b id="delta"></b></div>
+  </div>
+  <div id="rival"></div>
+  <div id="quip" role="status" hidden>
+    <span class="portrait" aria-hidden="true"></span><span id="quipLine"></span>
+  </div>
+</div>
 <div id="progress"><div id="fill"></div><b></b><b></b><b></b><span id="sector"></span></div>
 <div id="hBtns"><button id="musicKey" title="配樂開關（M）" aria-label="配樂開關"></button><button id="view" data-i="cam" aria-label="切換視角"></button><button id="pause" data-i="pause" aria-label="暫停"></button></div>
-<canvas id="map" width="360" height="400"></canvas>
+<div id="radar">
+  <div class="map-title">榛名山</div>
+  <div class="strip">下行　SECTION <b id="sectionNum"></b></div>
+  <canvas id="map" width="360" height="360"></canvas>
+</div>
 <div id="hint" hidden><svg viewBox="0 0 56 56"><path id="arrow"/></svg><div><strong id="turnName"></strong><small id="turnLimit"></small></div><b id="meters"></b></div>
  <div id="notice"></div><div id="count"></div><div id="song"><span>♫</span> REDLINE 33 <small>160 BPM</small></div>
-<div id="dash"><div id="drift"></div><svg id="dial" viewBox="0 0 280 213" aria-hidden="true"></svg><strong id="gear">1</strong><div id="readout"><b id="speed">0</b><small>km/h</small></div><div id="trans"></div></div>
- <div class="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="Space">手煞</button><button data-key="ArrowDown">煞車</button><button data-key="ArrowUp">油門</button></div></div>
+<div id="dash">
+  <div class="drive-line"><span id="drift"></span><strong id="gear">1</strong><span id="trans"></span></div>
+  <div id="readout"><b id="speed">0</b><small>km/h</small></div>
+  <svg id="dial" viewBox="0 0 280 213" aria-hidden="true"></svg>
+  <div id="rpm"></div>
+</div>
+<div class="touch">
+  <div id="steering" role="group" aria-label="左右拖曳轉向，放開回正">
+    <div class="steering-rail" aria-hidden="true">
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path d="M5 20Q24 14 43 20M5 23Q20 24 22 44M43 23Q28 24 26 44"/><circle cx="24" cy="23" r="3"/><path stroke="#ffca48" stroke-width="4" d="M21 4h6"/></svg>
+    </div>
+  </div>
+  <div><button data-key="Space">手煞</button><button data-key="ArrowDown">煞車</button><button data-key="ArrowUp">油門</button></div>
+</div>
 <div id="shifter"><button data-key="KeyQ">−</button><button data-key="KeyE">＋</button></div>
 <div id="tips">↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　C 視角　ESC 暫停</div>
 </section>

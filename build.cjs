@@ -10,7 +10,7 @@ const fs = require("fs"),
     minify: true,
     target: "es2020",
   }).outputFiles[0].text;
-  let css = read("style.css") + read("arcade.css"),
+  let css = read("style.css") + read("arcade.css") + read("cabinet.css"),
     html = read("index.html"),
     fonts = "",
     license = read("../node_modules/three/LICENSE");
@@ -30,7 +30,13 @@ const fs = require("fs"),
   }
   let tc = "../node_modules/@fontsource/noto-sans-tc/",
     chars = [
-      ...new Set(html + read("app.js") + read("scene.js") + read("arcade.js")),
+      ...new Set(
+        html +
+          read("app.js") +
+          read("scene.js") +
+          read("arcade.js") +
+          read("reactions.js"),
+      ),
     ].filter((x) => x.charCodeAt(0) > 0x3000);
   for (let block of read(tc + "800.css").match(/@font-face[^}]+}/g)) {
     let usable = block
@@ -53,11 +59,16 @@ const fs = require("fs"),
       );
   }
   license += "\n" + read(tc + "LICENSE");
+  license += "\nGitHub Octicons (mark-github-24)\n" + read("octicons.LICENSE");
   html =
     html
       .replace("@track@", () => b64("redline.mp3"))
       .replace("@model@", () => b64("pre10_web.glb"))
       .replace("/*CSS*/", () => fonts + css)
+      .replace(
+        /@(drivers|reactions)@/g,
+        (_, n) => "data:image/jpeg;base64," + b64(n + ".jpg"),
+      )
       .replace("/*JS*/", () => js.replaceAll("</script", "<\\/script"))
       .replace(
         /@(hero|sky|title|ae86)@/g,
