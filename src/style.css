@@ -5,11 +5,24 @@
   -webkit-tap-highlight-color: transparent;
 }
 :root {
+  --game-touch: none;
+  --panel-touch: pan-y;
+  overflow: hidden;
+  overscroll-behavior: none;
   --red: #f52235;
   --fg: #f6f8ff;
   --dim: #c5cede;
   --u: min(1vw, 1.77vh);
   --pad: 4.45vw;
+}
+/* If the browser has already zoomed in, let the player pinch back out
+   anywhere, including over the controls and the modal pause menu. */
+:root.zoomed {
+  --game-touch: manipulation;
+  --panel-touch: manipulation;
+}
+:root:not(.zoomed) .zoom-hint {
+  display: none;
 }
 body {
   margin: 0;
@@ -21,7 +34,7 @@ body {
     "Microsoft JhengHei",
     sans-serif;
   overflow: hidden;
-  touch-action: none;
+  touch-action: var(--game-touch);
 }
 [hidden] {
   display: none !important;
@@ -29,6 +42,8 @@ body {
 section,
 #game,
 #shade {
+  touch-action: var(--game-touch);
+  -webkit-touch-callout: none;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -47,7 +62,7 @@ button {
   gap: 0.8em;
   background: none;
   padding: 0;
-  touch-action: none;
+  touch-action: var(--game-touch);
 }
 button:focus-visible {
   outline: 2px solid #fafcff;
@@ -301,7 +316,8 @@ dialog {
   padding: 30px 34px;
   max-height: 93dvh;
   overflow: auto;
-  touch-action: pan-y;
+  touch-action: var(--panel-touch);
+  overscroll-behavior: contain;
 }
 dialog::backdrop {
   background: #010613b8;
@@ -536,7 +552,7 @@ p {
     padding-left: 3vw;
     align-items: center;
     cursor: grab;
-    touch-action: none;
+    touch-action: var(--game-touch);
     -webkit-touch-callout: none;
   }
   .steering-rail {

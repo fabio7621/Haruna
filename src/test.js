@@ -234,7 +234,7 @@ tick(bump, coast, 1 / 120, true, false, true);
 assert.ok(bump.contact && bump.s - bump.op >= 4.39);
 console.log("Rival passes, contact, dialogue timing and lead changes OK");
 
-import { bindSteering } from "./steering.js";
+import { bindSteering, guardGameGestures } from "./steering.js";
 {
   const wheel = { clientWidth: 52, style: {} };
   const rail = { clientWidth: 180, querySelector: () => wheel };
@@ -385,3 +385,48 @@ for (const ae86 of [true, false]) {
 console.log(
   "Both cars clear 3D bounds after rear, side, rail and drift impacts",
 );
+
+// Model the browser's default touch actions separately from the pointer
+// events covered by the steering tests above.
+{
+  const viewport = new EventTarget(),
+    hud = new EventTarget(),
+    pedal = new EventTarget();
+  let zoomed,
+    pauses = 0;
+  const doc = {
+    documentElement: {
+      classList: {
+        toggle(name, active) {
+          assert.equal(name, "zoomed");
+          zoomed = active;
+        },
+      },
+    },
+    querySelectorAll: (selector) =>
+      selector.includes("#hud") ? [hud] : [pedal],
+  };
+  viewport.scale = 1;
+  guardGameGestures(doc, viewport, () => pauses++);
+  function blocked(target, type, fingers = 1) {
+    const event = new Event(type, { cancelable: true });
+    event.touches = Array(fingers);
+    return !target.dispatchEvent(event);
+  }
+  viewport.dispatchEvent(new Event("resize"));
+  assert.ok(!zoomed && !pauses);
+  assert.ok(blocked(hud, "gesturestart") && blocked(hud, "gesturechange"));
+  assert.ok(blocked(hud, "dblclick") && !blocked(hud, "click"));
+  assert.ok(blocked(hud, "touchmove", 2) && !blocked(hud, "touchmove"));
+  assert.ok(blocked(pedal, "touchstart") && blocked(pedal, "touchend", 0));
+  assert.ok(!blocked(pedal, "pointerdown") && !blocked(pedal, "pointerup"));
+  viewport.scale = 1.8;
+  viewport.dispatchEvent(new Event("resize"));
+  assert.ok(zoomed && pauses === 1);
+  assert.ok(!blocked(hud, "gesturestart") && !blocked(hud, "touchmove", 2));
+  assert.ok(!blocked(pedal, "touchstart", 2));
+  viewport.scale = 1;
+  viewport.dispatchEvent(new Event("resize"));
+  assert.ok(!zoomed && pauses === 1 && blocked(hud, "gesturestart"));
+}
+console.log("Multi-touch, double tap and zoom recovery OK");

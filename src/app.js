@@ -1,5 +1,5 @@
 import { drivers, columns, createReactions } from "./reactions.js";
-import { bindSteering } from "./steering.js";
+import { bindSteering, guardGameGestures } from "./steering.js";
 import { loadTrueno } from "./trueno.js";
 import {
   dial,
@@ -614,7 +614,7 @@ function pauseMenu() {
   modal(
     "暫停",
     "PAUSE",
-    "",
+    '<p class="zoom-hint">畫面已放大，請用兩指向內捏合，恢復後再繼續競速。</p>',
     [
       ["繼續競速", resume, "action"],
       ["重新開始", start],
@@ -632,6 +632,7 @@ function pause() {
   pauseMenu();
 }
 $("pause").onclick = pause;
+guardGameGestures(document, window.visualViewport, pause);
 function note(t, d = 1.65) {
   $("notice").className = "camera";
   $("notice").textContent = t;

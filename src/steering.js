@@ -1,3 +1,40 @@
+// Keep browser gestures separate from the pointer events that drive the car.
+// Never block a pinch back to normal size if the browser has already zoomed.
+export function guardGameGestures(doc, viewport, pause) {
+  const zoomed = () => viewport?.scale > 1.01;
+  function syncZoom() {
+    const active = zoomed();
+    doc.documentElement.classList.toggle("zoomed", active);
+    if (active) pause();
+  }
+  viewport?.addEventListener("resize", syncZoom);
+  syncZoom();
+
+  const options = { passive: false };
+  function preventZoom(event) {
+    if (event.cancelable && !zoomed()) event.preventDefault();
+  }
+  for (const surface of doc.querySelectorAll("#boot, #home, #hud")) {
+    // WebKit can emit its own pinch gesture in addition to touch events.
+    surface.addEventListener("gesturestart", preventZoom, options);
+    surface.addEventListener("gesturechange", preventZoom, options);
+    surface.addEventListener("dblclick", preventZoom);
+    surface.addEventListener(
+      "touchmove",
+      (event) => {
+        if (event.touches.length > 1) preventZoom(event);
+      },
+      options,
+    );
+  }
+  // These controls work entirely on pointerdown/up. Suppress the synthetic
+  // taps here without swallowing clicks on pause, camera or menu buttons.
+  for (const control of doc.querySelectorAll("#steering, [data-key]")) {
+    control.addEventListener("touchstart", preventZoom, options);
+    control.addEventListener("touchend", preventZoom, options);
+  }
+}
+
 // Each touch gets its own neutral position, independent of pedal touches.
 export function bindSteering(pad) {
   const rail = pad.querySelector(".steering-rail");
