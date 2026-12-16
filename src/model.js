@@ -138,7 +138,11 @@ export function tick(
   p.steer = blend(p.steer, axis, axis ? 8 : 11);
   // Match the wheelbase of each mesh.
   const wheelbase = p.ae86 ? 2.4 : 2.51;
-  const load = clamp((brake ? 0.24 : gas ? 0 : 0.11) + p.load * 0.92, 0, 0.54);
+  const load = clamp(
+    (brake ? 0.11 + 0.13 * brake : 0.11 * (1 - gas)) + p.load * 0.92,
+    0,
+    0.54,
+  );
   let drift = hand ? 1 : load * Math.abs(p.steer) * Math.min(v / 22, 1);
   p.slide = blend(p.slide, drift, hand ? 10 : 1.75);
   const angle = clamp(v / 13, 0, 1),
@@ -179,7 +183,7 @@ export function tick(
   let ratio = speed / redlines[p.gear];
   p.rpm = blend(
     p.rpm,
-    Math.min(8250, Math.max(gas ? 2750 : 980, ratio * 7900 + slide * 1200)),
+    Math.min(8250, Math.max(980 + 1770 * gas, ratio * 7900 + slide * 1200)),
     13,
   );
   let power =
@@ -188,7 +192,7 @@ export function tick(
         (0.6 + 0.4 * Math.min(1, ratio * 2))
       : 0;
   let acc =
-    power * (p.ae86 ? 0.94 : 1) * (1 - 0.55 * hand) +
+    power * gas * (p.ae86 ? 0.94 : 1) * (1 - 0.55 * hand) +
     slope * 9.81 -
     0.74 -
     0.00125 * v * v -
@@ -214,7 +218,7 @@ export function tick(
     p.bump = Math.max(0, p.bump - dt);
   }
   p.hit = Math.max(0, p.hit - dt);
-  p.braking = brake || hand;
+  p.braking = !!brake || hand;
   p.handbrake = hand;
   if (Math.abs(p.w) > 4.53) {
     let side = Math.sign(p.w);

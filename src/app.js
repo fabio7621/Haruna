@@ -1,5 +1,6 @@
 import { drivers, columns, createReactions } from "./reactions.js";
 import { bindSteering, guardGameGestures } from "./steering.js";
+import { createController } from "./gamepad.js";
 import { loadTrueno } from "./trueno.js";
 import {
   dial,
@@ -24,6 +25,8 @@ import {
 } from "./model.js";
 const $ = (id) => document.getElementById(id);
 const steering = bindSteering($("steering"));
+const pad = createController(navigator);
+const deadZones = [0.06, 0.12, 0.2, 0.3];
 window.addEventListener("resize", steering.reset);
 const icons = {
   auto: "M3 11l2-6h14l2 6m-18 0h18l1 2v5H2v-5ZM3 18v2h3v-2m12 0v2h3v-2M5 14h2m10 0h2m-9 1h4",
@@ -63,6 +66,7 @@ let opts = {
   sound: true,
   battle: false,
   manual: false,
+  deadZone: 0.12,
   assist: true,
   view: 0,
   bests: {},
@@ -75,6 +79,7 @@ try {
   Object.assign(opts, JSON.parse(localStorage.getItem("touge-v1")));
 } catch {}
 opts.name = driverName(opts.name);
+if (!deadZones.includes(opts.deadZone)) opts.deadZone = 0.12;
 if (![0, 1, 2, 3].includes(opts.avatar)) opts.avatar = 0;
 const save = () => {
   try {
@@ -196,11 +201,7 @@ function volume() {
     osc.forEach((o, i) =>
       o.frequency.setTargetAtTime((p.rpm / 60) * [1, 2.01, 3.98][i], n, 0.026),
     );
-  motor.gain.setTargetAtTime(
-    run ? (control().gas ? 0.139 : 0.075) : 0,
-    n,
-    0.04,
-  );
+  motor.gain.setTargetAtTime(run ? 0.075 + 0.064 * control().gas : 0, n, 0.04);
   wind.gain.setTargetAtTime(run ? p.v * 0.007 : 0, n, 0.07);
   rubber.gain.setTargetAtTime(
     run ? clamp(Math.abs(p.slip) - 0.09, 0, 0.4) * 3 : 0,
@@ -291,7 +292,9 @@ function refresh() {
   $("auto").setAttribute("aria-pressed", !opts.manual);
   $("manual").setAttribute("aria-pressed", opts.manual);
   $("hud").classList.toggle("duel", opts.battle);
-  document.querySelector(".rival-face").style.setProperty("--portrait", portraits[rivalIndex()]);
+  document
+    .querySelector(".rival-face")
+    .style.setProperty("--portrait", portraits[rivalIndex()]);
   save();
 }
 $("vehicle").onclick = () => {
@@ -473,7 +476,8 @@ function settings() {
   modal(
     "遊戲設定",
     "SETTINGS",
-    "<p>點選各項即可切換。最佳成績依車輛、賽制、變速箱與轉向輔助分開儲存。</p>",
+    `<p>點選各項即可切換。最佳成績依車輛、賽制、變速箱與轉向輔助分開儲存。</p>
+    <button id="padSetup" class="option split">手把設定<span id="padStatus"></span></button>`,
     options.map(([n, k, v]) => [
       n + "<span>‹　" + v + "　›</span>",
       () => {
@@ -483,19 +487,92 @@ function settings() {
         settings();
         panel
           .querySelectorAll(".option")
-          [options.findIndex((t) => t[1] === k)].focus();
+          [1 + options.findIndex((t) => t[1] === k)].focus();
       },
       "option split",
     ]),
   );
+  $("padSetup").onclick = controllerSettings;
+  updateControllerPanel();
 }
 $("settings").onclick = settings;
+function updateControllerPanel() {
+  const status = $("padStatus");
+  if (!status) return;
+  const label = {
+    waiting: "按手把任一鍵連線",
+    connected: pad.name + " 已連線",
+    unavailable: "瀏覽器未開放手把",
+    unmapped: "非標準按鍵配置",
+  }[pad.status];
+  if (status.textContent !== label) status.textContent = label;
+  if (!panel.classList.contains("controller")) return;
+  for (const key of ["axis", "gas", "brake"]) {
+    const meter = $("pad-" + key);
+    const value = Math.round(100 * pad.input[key]);
+    if (meter.getAttribute("aria-valuenow") !== String(value)) {
+      meter.setAttribute("aria-valuenow", value);
+      meter.style.setProperty("--level", value / 100);
+      meter.nextElementSibling.textContent = value + "%";
+    }
+  }
+}
+function controllerSettings() {
+  const meter = (key, label) =>
+    `<div>${label}<span id="pad-${key}" role="meter" aria-label="${label}"
+      aria-valuemin="${key === "axis" ? -100 : 0}" aria-valuemax="100"
+      aria-valuenow="0"></span><b>0%</b></div>`;
+  modal(
+    "手把設定",
+    "GAMEPAD",
+    `<div class="pad-calibration"><div id="padStatus" role="status"></div>
+    <p>先用藍牙或 USB 連接 Xbox 或 PlayStation 手把，再按任一鍵。輕推搖桿、扣下扳機測試。</p>
+    <div class="pad-test">
+      ${meter("axis", "左搖桿　轉向")}
+      ${meter("gas", "RT / R2　油門")}
+      ${meter("brake", "LT / L2　煞車")}
+    </div>
+    <p>放開搖桿後若車子仍會偏移，可調大死區。</p>
+    <button id="padZone" class="option split">搖桿死區<span></span></button>
+    </div><div class="pad-mapping">
+    <table class="pad-guide">
+      <thead><tr><th>操作</th><th>Xbox</th><th>PlayStation</th></tr></thead>
+      <tbody>
+        <tr><td>手煞車／確認</td><td>A</td><td>×</td></tr>
+        <tr><td>降檔／升檔</td><td>LB ／ RB</td><td>L1 ／ R1</td></tr>
+        <tr><td>視角／配樂</td><td>Y ／ X</td><td>△ ／ □</td></tr>
+        <tr><td>開始／暫停</td><td>Menu</td><td>Options</td></tr>
+        <tr><td>返回</td><td>B</td><td>○</td></tr>
+      </tbody>
+    </table>
+    <p>方向鍵選單　X／□ 換車　Y／△ 切換手自排</p></div>`,
+    [["返回設定", settings]],
+    settings,
+  );
+  panel.className = "controller";
+  const zone = $("padZone");
+  function showZone() {
+    zone.querySelector("span").textContent =
+      "‹　" + Math.round(100 * opts.deadZone) + "%　›";
+  }
+  zone.onclick = () => {
+    opts.deadZone =
+      deadZones[(deadZones.indexOf(opts.deadZone) + 1) % deadZones.length];
+    showZone();
+    save();
+    ping();
+  };
+  showZone();
+  updateControllerPanel();
+  panel.scrollTop = 0;
+}
 const row = (a, b) => '<div class="row">' + a + "<b>" + b + "</b></div>";
 function help() {
   modal(
     "操作說明",
     "HOW TO PLAY",
-    row("編輯玩家字卡", "主畫面按 P") +
+    row("Xbox ／ PS 手把", "遊戲設定 → 手把設定") +
+      row("編輯玩家字卡", "主畫面按 P") +
       row("賽中音樂開關", "M") +
       row("主畫面選車", "V　AE86 / EVO VI") +
       row("切換變速箱", "T　自排 / 手排") +
@@ -595,10 +672,7 @@ async function start() {
   $("count").dataset.id = "";
   $("song").hidden = true;
   $("notice").className = "";
-  $("tips").textContent =
-    "↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　" +
-    (opts.manual ? "Q / E 換檔　" : "") +
-    "C 視角　ESC 暫停";
+  drivingTips();
   update(0);
   last = performance.now();
   effect("ready");
@@ -614,7 +688,10 @@ function pauseMenu() {
   modal(
     "暫停",
     "PAUSE",
-    '<p class="zoom-hint">畫面已放大，請用兩指向內捏合，恢復後再繼續競速。</p>',
+    (pad.disconnected
+      ? "<p>手把已斷線，請重新連接或改用鍵盤、觸控。</p>"
+      : "") +
+      '<p class="zoom-hint">畫面已放大，請用兩指向內捏合，恢復後再繼續競速。</p>',
     [
       ["繼續競速", resume, "action"],
       ["重新開始", start],
@@ -698,57 +775,134 @@ function showResult(reason, best) {
   panel.className = "result " + (win ? "win" : "loss");
   setDriver(panel, opts.name, opts.avatar);
 }
+function drivingTips() {
+  if (pad.name) {
+    const ps = pad.name === "PlayStation";
+    const labels = ps
+      ? "R2 油門　L2 煞車　× 手煞車　△ 視角　Options 暫停"
+      : "RT 油門　LT 煞車　A 手煞車　Y 視角　Menu 暫停";
+    $("tips").textContent =
+      labels + (opts.manual ? (ps ? "　L1 / R1 換檔" : "　LB / RB 換檔") : "");
+    return;
+  }
+  $("tips").textContent =
+    "↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　" +
+    (opts.manual ? "Q / E 換檔　" : "") +
+    "C 視角　ESC 暫停";
+}
 function control() {
   return {
     axis:
       +(keys.has("ArrowRight") || keys.has("KeyD")) -
-      +(keys.has("ArrowLeft") || keys.has("KeyA")) || steering.axis,
-    gas: keys.has("ArrowUp") || keys.has("KeyW"),
-    brake: keys.has("ArrowDown") || keys.has("KeyS"),
-    hand: keys.has("Space"),
+        +(keys.has("ArrowLeft") || keys.has("KeyA")) ||
+      steering.axis ||
+      pad.input.axis,
+    gas: keys.has("ArrowUp") || keys.has("KeyW") ? 1 : pad.input.gas,
+    brake: keys.has("ArrowDown") || keys.has("KeyS") ? 1 : pad.input.brake,
+    hand: keys.has("Space") || pad.input.hand,
   };
 }
 function press(k) {
   keys.add(k);
-  if (state === "race" && opts.manual && (k === "KeyE" || k === "KeyQ")) {
-    p.gear = clamp(p.gear + (k === "KeyE" ? 1 : -1), 1, 5);
+  if (k === "KeyE" || k === "KeyQ") shiftGear(k === "KeyE" ? 1 : -1);
+}
+function shiftGear(step) {
+  if (state === "race" && opts.manual) {
+    p.gear = clamp(p.gear + step, 1, 5);
     p.shift = 0.13;
   }
 }
-window.addEventListener("keydown", (e) => {
-  if (panel.open || !$("boot").hidden) return;
-  let k = e.code;
-  if (state === "home") {
-    let items = [
+function moveFocus(step) {
+  const items = panel.open
+    ? [...panel.querySelectorAll("button:not(.close):not(:disabled)")]
+    : [
         $(opts.battle ? "mode" : "timeAttack"),
         $("start"),
         $(opts.manual ? "manual" : "auto"),
         $("vehicle"),
         $("help"),
+        $("settings"),
         $("profile"),
-      ],
-      i = items.indexOf(document.activeElement);
+        $("sound"),
+        $("preview"),
+      ];
+  if (!items.length) return;
+  const index = items.indexOf(document.activeElement);
+  items[index < 0 ? 0 : (index + step + items.length) % items.length].focus();
+}
+function chooseSide(right) {
+  if (document.activeElement === $("vehicle")) $("vehicle").click();
+  else if ($("gearbox").contains(document.activeElement)) {
+    selectTransmission(right);
+    $(opts.manual ? "manual" : "auto").focus();
+  } else {
+    selectMode(right);
+    $("start").focus();
+  }
+}
+function pollController() {
+  const previous = pad.name;
+  pad.poll(opts.deadZone, {
+    testing: panel.open && panel.classList.contains("controller"),
+    driving: state === "race" || (state === "ready" && go <= 3),
+  });
+  if (previous !== pad.name) drivingTips();
+  if (pad.disconnected) pause();
+  if (panel.open) updateControllerPanel();
+  if (!pad.name || !$("boot").hidden || document.hidden || !document.hasFocus())
+    return;
+  const b = pad.pressed;
+  if (panel.open || state === "home") {
+    if (!Object.values(b).some(Boolean)) return;
+    document.body.classList.add("pad-focus");
+    const focus = document.activeElement;
+    if (panel.open) {
+      if (b.back || b.menu) back();
+      else if (b.confirm && panel.contains(focus)) focus.click();
+      else if (b.up || b.left) moveFocus(-1);
+      else if (b.down || b.right) moveFocus(1);
+    } else if (b.menu) start();
+    else if (b.west) $("vehicle").click();
+    else if (b.north) selectTransmission(!opts.manual);
+    else if (b.up || b.down) moveFocus(b.up ? -1 : 1);
+    else if (b.left || b.right) chooseSide(b.right);
+    else if (b.confirm) {
+      if (
+        $("home").contains(focus) &&
+        focus.tagName === "BUTTON" &&
+        !focus.closest(".modes")
+      )
+        focus.click();
+      else start();
+    }
+    return;
+  }
+  if (state !== "ready" && state !== "race") return;
+  if (b.menu) return pause();
+  if (b.confirm) skipIntro();
+  if (b.north) camera();
+  if (b.west) toggleMusic();
+  if (b.upshift !== b.downshift) shiftGear(b.upshift ? 1 : -1);
+}
+window.addEventListener(
+  "pointerdown",
+  () => document.body.classList.remove("pad-focus"),
+  true,
+);
+window.addEventListener("keydown", (e) => {
+  if (panel.open || !$("boot").hidden) return;
+  let k = e.code;
+  if (state === "home") {
     if (k === "ArrowUp" || k === "ArrowDown") {
       e.preventDefault();
-      items[
-        i < 0
-          ? 0
-          : (i + (k === "ArrowUp" ? items.length - 1 : 1)) % items.length
-      ].focus();
+      moveFocus(k === "ArrowUp" ? -1 : 1);
     }
     if (k === "KeyP" && !e.repeat) $("profile").click();
     if (k === "KeyV" && !e.repeat) $("vehicle").click();
     if (k === "KeyT" && !e.repeat) selectTransmission(!opts.manual);
     if ((k === "ArrowLeft" || k === "ArrowRight") && !e.repeat) {
       e.preventDefault();
-      if (document.activeElement === $("vehicle")) $("vehicle").click();
-      else if ($("gearbox").contains(document.activeElement)) {
-        selectTransmission(k === "ArrowRight");
-        $(opts.manual ? "manual" : "auto").focus();
-      } else {
-        selectMode(k === "ArrowRight");
-        $("start").focus();
-      }
+      chooseSide(k === "ArrowRight");
     }
     if (
       k === "Enter" &&
@@ -892,7 +1046,8 @@ function update(dt) {
       ? 0.5
       : 1 - (go - 3) / introDuration
     : null;
-  const zoom = state === "race" && !reduceMotion.matches ? launchZoom(elapsed) : 1;
+  const zoom =
+    state === "race" && !reduceMotion.matches ? launchZoom(elapsed) : 1;
   draw(p, p.view, opts.battle, dt, shot, zoom);
   volume();
   if (intro || state === "end") return;
@@ -911,8 +1066,7 @@ function update(dt) {
     " / 04　" +
     Math.ceil(Math.max(0, ends[Math.min(cp, 3)] - p.s)) +
     " m";
-  const value =
-    go > 0 ? Math.ceil(go) : elapsed < 0.7 ? "GO!" : "";
+  const value = go > 0 ? Math.ceil(go) : elapsed < 0.7 ? "GO!" : "";
   if (go > 0 && $("count").dataset.id !== String(value)) {
     ping([0, 660, 587, 523][value], 0.21);
     effect("count");
@@ -941,6 +1095,7 @@ function update(dt) {
 }
 function loop(now) {
   requestAnimationFrame(loop);
+  pollController();
   let dt = clamp((now - last) / 1000, 0, 0.12);
   last = now;
   if (state === "ready") {
@@ -950,8 +1105,9 @@ function loop(now) {
       ping(1047, 0.44);
       effect("go");
     }
-    p.rpm = control().gas ? 5200 : 980;
-    p.braking = control().brake || control().hand;
+    const readyInput = control();
+    p.rpm = 980 + 4220 * readyInput.gas;
+    p.braking = !!readyInput.brake || readyInput.hand;
     update(dt);
     return;
   }
