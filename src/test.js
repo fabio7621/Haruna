@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { at, ends, initial, length, limit, nextTurn, point, tick, turns } from "./model.js";
+import { at, ends, initial, length, limit, nextTurn, point, powerFactor, tick, turns } from "./model.js";
+import { blurStrength, cameraMotion } from "./speed.js";
 import { courseKey } from "./course.js";
 
 const climb = { uphill: true };
@@ -28,6 +29,56 @@ function drive(p, frames, input) {
   for (let i = 0; i < frames; i++) tick(p, controls, 1 / 120);
   return p;
 }
+for (const [kmh, factor] of [[30, 1.05], [80, 1.12], [120, 1.18], [160, 1.08]])
+  assert.ok(Math.abs(powerFactor(kmh) - factor) < 1e-9);
+for (const [kmh, blur] of [[0, 0], [70, 0], [90, 0.15], [120, 0.35], [150, 0.6], [220, 0.6]])
+  assert.ok(Math.abs(blurStrength(kmh) - blur) < 1e-9);
+{
+  const motion = cameraMotion();
+  const car = { ...initial(), load: -0.1, v: 29, s: 10 };
+  const start = motion(car, 0.1, false);
+  assert.ok(start.pull > 0 && start.shake === 0);
+  car.gear++;
+  assert.ok(motion(car, 1 / 60, false).pull < start.pull);
+  Object.assign(car, { load: 0.2, yaw: 0.3, slip: 0.4, v: 42 });
+  const bend = motion(car, 0.1, false);
+  assert.ok(bend.pull < 0 && bend.roll > 0 && bend.lag < 0);
+  assert.ok(Math.abs(bend.shake) > 0 && Math.abs(bend.shake) <= 0.006);
+  assert.deepEqual(motion(car, 0.1, true), { pull: 0, roll: 0, lag: 0, shake: 0 });
+}
+// Seed an aligned slide in the first bend, then straighten at its exit.
+function cornerExit(mode) {
+  const p = { ...initial(), s: 182, v: 20, gear: 2, slip: 0.5, w: 0 };
+  drive(p, 22, { hand: true, axis: 1 });
+  if (mode === "repeat") {
+    drive(p, 1, {});
+    drive(p, 1, { hand: true });
+  }
+  if (mode === "held") drive(p, 90, { hand: true });
+  if (mode === "wall") {
+    p.w = 4.54;
+    drive(p, 1, {});
+  }
+  Object.assign(p, { s: 275, w: 0, v: 20, steer: 0, slip: 0, yaw: 0, dir: 0, hit: 0 });
+  return drive(p, 1, { gas: 1 });
+}
+for (const mode of ["repeat", "held", "wall"]) assert.equal(cornerExit(mode).boost, 0);
+{
+  const car = cornerExit("clean");
+  assert.equal(car.boost, 1);
+  const plain = structuredClone(car);
+  plain.boost = 0;
+  drive(plain, 120, { gas: 1 });
+  drive(car, 120, { gas: 1 });
+  assert.ok(car.v > plain.v && car.boost === 0 && plain.boost === 0);
+  for (const input of [{ brake: 1 }, { hand: true }, { gas: 0 }])
+    assert.equal(drive(cornerExit("clean"), 1, input).boost, 0);
+  const straight = { ...initial(), v: 22, gear: 2, slip: 0.5 };
+  drive(straight, 24, { hand: true, axis: 1 });
+  drive(straight, 100, { gas: 1 });
+  assert.equal(straight.boost, 0);
+}
+console.log("Power bands, clean corner exits, camera response and blur thresholds OK");
 for (const uphill of [false, true]) {
   const penalty = [];
   for (const ae86 of [false, true]) {
@@ -64,6 +115,7 @@ function simulate(ae86, course) {
       axis = 0,
       cp = 0,
       times = [],
+      boosted = new Set(),
       angle = 0,
       hitlist = [];
     for (let i = 1; i < 120 * 300; i++) {
@@ -112,6 +164,10 @@ function simulate(ae86, course) {
         mode === "duel",
       );
       if (mode === "duel") checkClearance(p);
+      if (p.boost === 1) {
+        assert.ok(!boosted.has(p.exit.start));
+        boosted.add(p.exit.start);
+      }
       if (!hit && p.hit) {
         hits++;
         hitlist.push(Math.floor(p.s));
@@ -132,7 +188,8 @@ function simulate(ae86, course) {
     if (["wall", "coast"].includes(mode)) assert.ok(cp < 4);
     else assert.equal(cp, 4);
     if (mode === "duel") assert.ok(p.s > p.op);
-    if (mode === "drift") assert.ok(angle > 20 && p.dist > 100);
+    if (mode === "normal") assert.equal(boosted.size, 0);
+    if (mode === "drift") assert.ok(angle > 20 && p.dist > 100 && boosted.size > 0);
     console.log(
       ae86 ? "AE86" : "EVO",
       p.uphill ? "HC" : "DH", p.rain ? "wet" : "dry",

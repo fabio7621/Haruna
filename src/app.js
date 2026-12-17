@@ -147,7 +147,8 @@ let turbo,
   rainNoise,
   sprayNoise,
   wind,
-  fastWind;
+  fastWind,
+  railWind;
 function initAudio() {
   if (!opts.sound || !window.AudioContext) return;
   if (audio) {
@@ -185,6 +186,7 @@ function initAudio() {
   skid = createSkid(audio, mix, buf);
   wind = noise(390, 0.8);
   fastWind = noise(1250, 0.65);
+  railWind = noise(760, 1.1);
   rainNoise = noise(3500, 0.65);
   sprayNoise = noise(1050, 1.1);
 }
@@ -223,6 +225,10 @@ function volume() {
     n,
     0.1,
   );
+  // A short rush of air at each reflector post, strongest beside the rail.
+  const nearRail = run && opts.sound && !p.hit ? clamp((Math.abs(p.w) - 3) / 1.4, 0, 1) : 0;
+  const post = nearRail ? Math.max(0, Math.cos((p.uphill ? length - p.s : p.s) * Math.PI / 6)) ** 4 : 0;
+  railWind.gain.setTargetAtTime(nearRail * rush * post * 0.33, n, 0.032);
   const wet = run && p.rain && opts.sound;
   rainNoise.gain.setTargetAtTime(wet ? 0.085 : 0, n, 0.045);
   sprayNoise.gain.setTargetAtTime(
@@ -1188,10 +1194,10 @@ function update(dt) {
   $("trans").textContent = opts.manual ? "MT" : "AT";
   tach(p.rpm);
   const drifting = Math.abs(p.slip) > 0.17 && p.v > 10;
-  $("drift").textContent = drifting
+  $("drift").textContent = p.boost > 0 ? "BOOST" : drifting
     ? "DRIFT  " + Math.round(Math.abs(p.slip) * 57.3) + "°"
     : "DRIFT";
-  $("drift").classList.toggle("active", drifting);
+  $("drift").classList.toggle("active", drifting || p.boost > 0);
   let t = nextTurn(p.s, p),
     show = t && t[0] - p.s < (p.rain ? 170 : 140);
   turnSign(show && !value && state === "race" ? t : null, p);

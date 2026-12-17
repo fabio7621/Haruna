@@ -84,8 +84,8 @@ export function point(s, w = 0, h = 0, course) {
   let p = at(s, course);
   return [p.x + w * Math.cos(p.a), p.y + h, p.z + w * Math.sin(p.a)];
 }
-export function nextTurn(s, course) {
-  return (course?.uphill ? climbTurns : turns).find(([d, l]) => d + l - 18 > s);
+export function nextTurn(s, course, endOffset = -18) {
+  return (course?.uphill ? climbTurns : turns).find(([d, l]) => d + l + endOffset > s);
 }
 export function limit(t, course) {
   const grip = course?.rain ? wetGrip : 1;
@@ -109,6 +109,8 @@ export function initial(ae86 = false, { uphill = false, rain = false } = {}) {
     slip: 0,
     yaw: 0,
     slide: 0,
+    exit: null,
+    boost: 0,
     load: 0,
     gear: 1,
     rpm: 1000,
@@ -131,6 +133,41 @@ export function initial(ae86 = false, { uphill = false, rain = false } = {}) {
   };
 }
 export const redlines = [0, 64, 102, 141, 184, 240];
+// Blend adjacent power bands over 10 km/h so holding a gear has no sudden step.
+export function powerFactor(kmh) {
+  const ramp = (boundary) => clamp((kmh - boundary + 5) / 10, 0, 1);
+  return 1.05 + 0.07 * ramp(60) + 0.06 * ramp(100) - 0.10 * ramp(140);
+}
+
+// Track the actual bend through the straightening phase, even after the HUD
+// has advanced to the next turn. A clean exit pays out at most once per bend.
+function updateExit(p, gas, hand, dt, scraped) {
+  const blocked = scraped || p.hit > 0 || p.contact || p.bump > 0;
+  p.boost = blocked || p.braking || !gas || p.boost <= dt + 1e-9 ? 0 : p.boost - dt;
+  const turn = nextTurn(p.s, p, 32);
+  if (!turn || p.s < turn[0]) return;
+  const [start, span, angle] = turn;
+  if (p.exit?.start !== start)
+    p.exit = { start, drift: 0, pulls: p.handbrake ? 1 : 0, held: 0, closed: false };
+  const exit = p.exit;
+  if (exit.closed) return;
+  if (hand) {
+    if (!p.handbrake) exit.pulls++;
+    exit.held += dt;
+  }
+  if (blocked || exit.pulls > 1 || exit.held > 0.85) {
+    exit.closed = true;
+    return;
+  }
+  const remaining = start + span - p.s;
+  if (remaining > 0 && p.v > 10 && p.slip * Math.sign(angle) > 0.18)
+    exit.drift += dt;
+  if (remaining < 18 && exit.drift >= 0.15 && gas >= 0.55 && !p.braking && p.v > 10 &&
+      Math.abs(p.dir) < 0.16 && Math.abs(p.slip) < 0.105 && Math.abs(p.steer) < 0.42) {
+    p.boost = 1;
+    exit.closed = true;
+  }
+}
 // Keep contacts across physics substeps. A sustained scrape produces short,
 // spaced bursts instead of one burst per solver iteration.
 export const sparkLife = 0.21;
@@ -181,11 +218,13 @@ export function tick(
     slide = p.slide * angle;
   // Front axle steering and rear axle slip, with reduced lock at speed.
   let steer = p.steer,
-    grip = 14.6 * traction * (1 - 0.11 * slide - 0.12 * brake);
+    grip = 15.5 * traction * (1 - 0.11 * slide - 0.12 * brake);
   let demand =
     (v * Math.tan(steer * (0.235 / (1 + v * v * 0.00185)))) / wheelbase;
+  // Extra centring only near the inside rail of a tight bend.
+  const inside = clamp((k * w - 0.04) / 0.05, 0, 1);
   let correction =
-    -(dir * (assist ? 2.65 : 1.65) + w * (assist ? 0.014 : 0.004)) * angle;
+    -(dir * (assist ? 2.65 : 1.65) + w * (assist ? 0.014 + 0.045 * inside : 0.004)) * angle;
   let counter = slip * steer < 0 && Math.abs(slip) > 0.12;
   let target = clamp(
     demand * (counter ? 0.5 : 1) + correction + slip * 0.87,
@@ -225,12 +264,14 @@ export function tick(
       : 0;
   // RWD loses more launch traction than AWD. Both cars lose braking grip.
   const drive = p.rain ? 1 - (p.ae86 ? 0.18 : 0.1) * clamp(1.25 - v / 42, 0.3, 1) : 1;
+  power *= powerFactor(speed);
+  if (p.boost > 0 && !brake && !hand) power *= 1.15;
   let acc =
     power * gas * (p.ae86 ? 0.94 : 1) * (1 - 0.55 * hand) * drive +
     slope * 9.81 -
     0.74 -
     0.00125 * v * v -
-    12 * brake * traction -
+    13.1 * brake * traction -
     6 * hand * traction -
     3.2 * Math.abs(slip) -
     Math.abs(p.yaw) * 1.45 -
@@ -253,8 +294,8 @@ export function tick(
   }
   p.hit = Math.max(0, p.hit - dt);
   p.braking = !!brake || hand;
-  p.handbrake = hand;
-  if (Math.abs(p.w) > 4.53) {
+  const scraped = Math.abs(p.w) > 4.53;
+  if (scraped) {
     railImpact(p, p.w);
     let side = Math.sign(p.w);
     p.w = side * 4.52;
@@ -271,6 +312,8 @@ export function tick(
   }
   if (Math.abs(p.slip) > 0.18 && v > 10 && p.hit === 0) p.dist += ds;
   if (battle) driveRival(p, dt);
+  updateExit(p, gas, hand, dt, scraped);
+  p.handbrake = hand;
 }
 
 // Attack the open side on approach, then hold that side until both cars clear.
@@ -280,19 +323,20 @@ function driveRival(p, dt) {
   const traction = p.rain ? wetGrip : 1;
   const climb = p.uphill ? -at(p.op, p).slope * 9.81 : 0;
   const chase = clamp(gap / 22, 0, 1);
-  const straight = ((turn ? 36 : 40) + 6 * chase) * Math.sqrt(traction) - 4 * climb;
+  const straight = ((turn ? 37 : 41) + 6 * chase) * Math.sqrt(traction) - 4 * climb;
   const goal = turn
     ? Math.min(
         straight,
         Math.sqrt(
-          ((limit(turn, p) / 3.6) * (0.82 + 0.055 * chase)) ** 2 +
+          ((limit(turn, p) / 3.6) * (0.82 + (p.rain ? 0.067 : 0.055) * chase)) ** 2 +
             16 * traction * Math.max(0, turn[0] - p.op - 7 + 4 * chase),
         ),
       )
     : straight;
-  const acceleration = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) * Math.sqrt(traction) - 2 * climb;
+  const acceleration = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) *
+    powerFactor(p.ov * 3.6) * Math.sqrt(traction) - 2 * climb;
   p.rivalBraking = goal < p.ov - 0.25;
-  p.ov += clamp(goal - p.ov, -(9 * traction + climb) * dt, acceleration * dt);
+  p.ov += clamp(goal - p.ov, -(9.8 * traction + climb) * dt, acceleration * dt);
   p.op += p.ov * dt;
 
   const curve = at(p.op + 12, p).k;

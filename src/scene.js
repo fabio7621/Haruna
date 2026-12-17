@@ -2,6 +2,8 @@ import { trueno } from "./trueno.js";
 import * as T from "three";
 import { rainfall, wetSurface } from "./rain.js";
 import { createSparks } from "./sparks.js";
+import { cameraMotion } from "./speed.js";
+import { edgeBlur } from "./blur.js";
 import { at, point, ends, length } from "./model.js";
 import { evolution } from "./evo.js";
 import { texture, glowTex } from "./car.js";
@@ -30,12 +32,12 @@ function pavement(wall = false) {
         }
     } else {
       for (let i = 0; i < 750; i++) {
-        c.fillStyle = "rgba(10,20,37," + random() * 0.19 + ")";
+        c.fillStyle = "rgba(10,20,37," + random() * 0.27 + ")";
         c.fillRect(
           random() * 512,
           random() * 512,
           random() * 3,
-          random() * 130,
+          random() * 180,
         );
       }
       for (let i of [118, 208, 311, 402]) {
@@ -103,6 +105,8 @@ export function createScene(canvas, reduceMotion) {
   scene.background = bg;
   const halo = glowTex();
   const sparks = createSparks(scene);
+  const blur = edgeBlur(renderer);
+  const inertia = cameraMotion();
   let evo, opponent, player, ae86, rain;
   const wet = { value: 0 }, brakeGlow = { value: 1 };
   const gates = [];
@@ -125,7 +129,6 @@ export function createScene(canvas, reduceMotion) {
     scene.fog.color.set(course.rain ? 0x455b69 : 0x243d6a);
     scene.fog.density = course.rain ? 0.014 : 0.0078;
     scene.background = course.rain ? clouds : bg;
-    sun.intensity = course.rain ? 1.35 : 1.91;
     if (course.rain && !rain) rain = rainfall(scene);
     gates.forEach((gate, i) => {
       const r = at(ends[i], course);
@@ -261,11 +264,20 @@ export function createScene(canvas, reduceMotion) {
         );
       }
       strip(-6, 6, 0, 0, 0x414f72, 0, 12);
+      if (s % 32 === 0)
+        strip(-5.53, 5.53, 0.007, 0.007, 0x28334c, 1, 1, s, s + 0.055);
       strip(-0.083, 0.083, 0.01, 0.01, 0xf09932);
       for (let side of [left, right]) {
         let m = side;
         strip(m * 5.08, m * 5.23, 0.013, 0.013, 0xbdc9db);
         strip(m * 5.58, m * 6.27, 0.04, 0.04, 0x525e78, 5, 6);
+        if (s % 8 === 0) {
+          strip(m * 5.26, m * 5.55, 0.014, 0.014, 0x141d2c, 1, 1, s, s + 0.75);
+          for (let i = 0; i < 6; i++) {
+            const bar = s + 0.12 * i;
+            strip(m * 5.26, m * 5.55, 0.019, 0.019, 0x67768c, 1, 1, bar, bar + 0.041);
+          }
+        }
         strip(m * 5.58, m * 5.58, 0, 0.065, 0x29324b);
         strip(m * 5.94, m * 5.94, 0.43, 0.71, 0x5e759b);
         strip(m * 5.922, m * 5.922, 0.51, 0.557, 0x34405e);
@@ -274,7 +286,13 @@ export function createScene(canvas, reduceMotion) {
         if (s % 4 === 0) {
           face(s, 6 * m, 0.4, 0.122, 0.8, 0x7285a7);
           strip(5.95 * m, 5.95 * m, 0, 0.73, 0x344664, 1, 1, s, s + 0.14);
-          face(s, 5.97 * m, 0.803, 0.13, 0.089, m > 0 ? 0xff6524 : 0xffcf66);
+          const reflector = m > 0 ? 0xff7334 : 0xffdf84;
+          face(s, 5.97 * m, 0.803, 0.16, 0.11, reflector);
+          if (s % 12 === 0) {
+            face(s, 5.97 * m, 1.07, 0.1, 0.47, 0xabbacf);
+            face(s, 5.97 * m, 1.36, 0.18, 0.2, reflector);
+            face(s, 5.97 * m, 1.36, 0.58, 0.58, reflector, 4);
+          }
         }
         if (m === -1) {
           let high = 3.25 + Math.sin(s * 0.015) * 1.38;
@@ -482,7 +500,9 @@ export function createScene(canvas, reduceMotion) {
   render.select = select;
   return render;
   function render(p, view, battle, dt, intro = null, zoom = 1, rush = 0) {
-    const motion = reduceMotion.matches || intro != null ? 0 : rush;
+    const still = reduceMotion.matches || intro != null || !dt;
+    const motion = still ? 0 : rush;
+    const response = inertia(p, dt, still);
     const fov = cam.aspect < 1 ? 76 + 3 * motion : 57 + [8, 6, 5][view] * motion;
     if (cam.zoom !== zoom || cam.fov !== fov) {
       cam.fov = fov;
@@ -520,6 +540,9 @@ export function createScene(canvas, reduceMotion) {
     heading.set(Math.sin(a), r.slope, -Math.cos(a));
     brakeGlow.value = p.braking ? 2.3 : 1;
     const station = p.uphill ? length - s : s;
+    const light = Math.max(0, Math.cos(station * Math.PI / 32)) ** 10;
+    sun.intensity = (p.rain ? 1.35 : 1.91) + (still ? 0 : light * 0.85);
+    hemi.intensity = 1.36 + (still ? 0 : light * 0.48);
     for (const { group, base } of chunks) {
       group.visible = p.uphill
         ? base < station + 27 && base + 96 > station - 285
@@ -528,21 +551,23 @@ export function createScene(canvas, reduceMotion) {
     let h = [2.04, 3.2, 1.1][view] - [0.18, 0.16, 0.08][view] * motion,
       d =
         [p.ae86 ? 5.72 : 6.15, 8.62, -2.19][view] +
-        (view === 2 ? 0 : p.v * 0.011 * (1 - 0.75 * motion));
-    let follow = r.a + dir * 0.72 + slip * 0.2;
+        (view === 2 ? 0 : p.v * 0.011 * (1 - 0.75 * motion)) +
+        response.pull * (view === 2 ? 0.42 : 1);
+    let follow = r.a + dir * 0.72 + slip * 0.2 + response.lag * 0.12;
     cam.position
       .copy(player.position)
-      .add(vec(-Math.sin(follow) * d, h + r.slope * d, Math.cos(follow) * d));
+      .add(vec(-Math.sin(follow) * d, h + r.slope * d + response.shake, Math.cos(follow) * d));
     let lead = cam.aspect < 0.8 ? 0.24 : 0.43;
     let target =
       r.a +
       (at(s + 16, p).a - r.a) * lead +
       dir * 0.72 +
-      slip * (view === 2 ? 0.44 : 0.12);
+      slip * (view === 2 ? 0.44 : 0.12) +
+      response.lag * 0.09;
     cam.rotation.set(
       -p.load * 0.044 - r.slope - [0.112, 0.165, 0.04][view],
       -target,
-      p.yaw * 0.022,
+      p.yaw * 0.022 + response.roll,
       "YXZ",
     );
     if (intro != null) {
@@ -624,5 +649,6 @@ export function createScene(canvas, reduceMotion) {
     }
     sparks(p, cam, reduceMotion.matches);
     renderer.render(scene, cam);
+    if (!still) blur(p.v * 3.6, cam, player);
   }
 }

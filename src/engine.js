@@ -198,7 +198,7 @@ export function createEngine(ctx, output, noise) {
     );
     const volume = 0.22 + rev * 0.10 + load * (ae86 ? 0.17 : 0.20);
     level.gain.setTargetAtTime(
-      car.shift ? 0.16 : volume,
+      car.shift ? 0.16 : volume * (car.boost > 0 ? 1.18 : 1),
       now,
       car.shift ? 0.012 : 0.035,
     );
