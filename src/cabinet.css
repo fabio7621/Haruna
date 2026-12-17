@@ -1506,3 +1506,137 @@
   .course-apply { padding: 0.74em 5%; }
   #applyCourse { flex: 0 0 28%; font-size: 1.08em; }
 }
+
+/* The photo and timing sheet are the same print the player can share. */
+dialog.result.printed {
+  --button-height: clamp(42px, 6.2dvh, 56px);
+  --space: clamp(8px, 1.25dvh, 14px);
+  width: min(94vw, max(310px, 63dvh), 640px);
+  max-width: 96vw;
+  max-height: 97dvh;
+  padding: 0;
+  border: 0;
+  background: #060e1e;
+  box-shadow: 0 8px 40px #01040f;
+}
+.result.printed[open] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space) 0;
+}
+.result.printed::backdrop {
+  background: #030814b8;
+  backdrop-filter: blur(5px);
+}
+.result.printed h2, .result.printed .result-copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.result.printed .close { display: none; }
+.result-print, .print-actions {
+  grid-column: 1 / -1;
+  display: flex;
+}
+.result-print img {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 4 / 5;
+  -webkit-touch-callout: default;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+.result-print img + img { display: none; }
+.print-actions {
+  margin: 0 3%;
+  gap: 3%;
+}
+.printed .print-actions button,
+.result.printed :is(.action, .option) {
+  height: var(--button-height);
+  padding: 0 0.45em;
+  font-size: clamp(14px, min(2.45dvh, 4vw), 21px);
+  font-style: italic;
+  letter-spacing: 0.05em;
+  gap: 0.5em;
+  white-space: nowrap;
+}
+.print-actions button {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  color: #17223a;
+}
+.print-actions button:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: skew(-12deg);
+  background: linear-gradient(#effaff, #b6d8fa 48%, #81b2ea 51%, #c4e1ff);
+  border: 1px solid #dcf1ff;
+  box-shadow: inset 0 -3px #39679c, 0 2px 0 #060a18;
+}
+.print-actions button:first-child:before {
+  background: linear-gradient(#fff4b9, #ffdd53 48%, #ffa913 51%, #ffdb5a);
+  border-color: #fff6c9;
+  box-shadow: inset 0 -3px #b56510, 0 2px 0 #060a18;
+}
+.print-actions button:hover:before { filter: brightness(1.14); }
+.print-actions button:disabled { opacity: 0.65; }
+.print-actions svg { stroke-width: 2.3; }
+.result.printed :is(.action, .option) {
+  margin: 0 0 calc(var(--space) * 1.4) 3%;
+  width: 91%;
+  justify-self: start;
+}
+.result.printed .action { margin-left: 6%; }
+.result.printed button:focus-visible {
+  outline: 2px solid #f7faff;
+  outline-offset: 2px;
+}
+#resultStatus:empty { display: none; }
+#resultStatus {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(2 * var(--button-height) + 4 * var(--space));
+  justify-self: center;
+  color: #fff6c4;
+  max-width: 95%;
+  font-size: clamp(13px, 2dvh, 17px);
+  padding: 0.7em 1.1em;
+  border-left: 4px solid #ffce49;
+  background: #070e21f5;
+  box-shadow: 0 5px 15px #0009;
+  pointer-events: none;
+}
+@media (orientation: landscape) and (max-height: 590px) {
+  dialog.result.printed[open] {
+    --button-height: clamp(36px, 10dvh, 47px);
+    --space: 1.6dvh;
+    width: min(95vw, 244dvh, 1080px);
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+  .result-print img, .result-print img + img {
+    display: block;
+    width: 50%;
+    aspect-ratio: 8 / 5;
+    object-fit: cover;
+    object-position: top;
+  }
+  .result-print img + img { object-position: bottom; }
+  .print-actions {
+    grid-column: 1;
+    margin: 0 1.5% 0 4.5%;
+  }
+  .result.printed :is(.action, .option) {
+    width: 92%;
+    justify-self: center;
+    margin: 0 0 var(--space);
+  }
+  #resultStatus { bottom: calc(var(--button-height) + 3 * var(--space)); }
+}

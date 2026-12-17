@@ -18,6 +18,8 @@ import { createEngine } from "./engine.js";
 import { createSkid } from "./skid.js";
 import { deck, cue } from "./music.js";
 import { createScene } from "./scene.js";
+import { resultCard } from "./result.js";
+import { prepareShare } from "./share.js";
 import { signText } from "./iroha.js";
 import {
   at,
@@ -64,6 +66,9 @@ const icons = {
   pause: "M8 5v14M16 5v14",
   close: "M6 6l12 12M6 18 18 6",
   battle: "M4 20V4m16 16V4M5 4l9 4-9 4m14-2-7 4 7 4",
+  share: "M8 9H4v12h16V9h-4M12 15V2m-4 4 4-4 4 4",
+  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
+  download: "M12 3v12m-5-5 5 5 5-5M3 15v6h18v-6",
 };
 const icon = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24"' +
@@ -292,6 +297,7 @@ let react, hideQuipAt;
 const lineIndex = drivers.map(() => ({ impact: 0, passed: 0, lead: 0 }));
 const rivalIndex = () => (opts.avatar + 1) % drivers.length;
 const portraits = ["0 0", "100% 0", "0 100%", "100% 100%"];
+document.body.style.setProperty("--driver-sheet", "url(" + $("driverSheet").src + ")");
 function expression(face, avatar, event) {
   face.classList.toggle("expressive", !!event);
   if (event)
@@ -974,14 +980,19 @@ function finish(reason) {
     }
     save();
   }
+  const result = raceResult(reason, best);
+  const print = makePrint(result).catch(error => {
+    console.warn("Result image unavailable", error);
+    return null;
+  });
   effect(win ? "win" : "loss");
   if (win) {
     $("hud").classList.add("finished");
     flash($("count"), "FINISH");
-    setTimeout(() => showResult(reason, best), 1350);
-  } else showResult(reason, best);
+    setTimeout(() => print.then(image => showResult(result, image)), 1350);
+  } else print.then(image => showResult(result, image));
 }
-function showResult(reason, best) {
+function raceResult(reason, best) {
   const track = trackFor(p);
   const win = reason === "finish";
   let title = win
@@ -991,20 +1002,54 @@ function showResult(reason, best) {
     : reason === "time"
       ? "時間到"
       : "對手先抵達";
-  let html =
-    '<div class="finisher"><span class="portrait"></span><b data-name></b><small>Lv. <i data-level></i></small></div>' +
-    row(track.name, conditions(p)) +
-    (opts.battle ? row("對手強度", rivalLevels[p.difficulty].label) : "") +
-    row("總時間", fmt(elapsed)) +
-    row("最高速度", Math.round(p.max * 3.6) + " km/h") +
-    row("甩尾距離", Math.floor(p.dist) + " m") +
-    row("完成距離", Math.min(track.length, Math.floor(p.s)) + " / " + track.length + " m");
-  splits.forEach(
-    (t, i) => (html += row("區段 0" + (i + 1), fmt(t - (splits[i - 1] || 0)))),
-  );
+  const now = new Date();
+  return {
+    title, win, best,
+    subtitle: best ? "NEW BEST" : win ? "FINISH" : reason === "time" ? "TIME UP" : "DEFEAT",
+    date: [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, "0")).join("."),
+    name: opts.name, level: opts.level, avatar: opts.avatar,
+    route: track.name + "  /  " + direction(p) + "・" + (p.rain ? "雨夜" : "晴夜"),
+    car: (p.ae86 ? "TRUENO AE86" : "LANCER EVO VI") + (opts.manual ? "  /  MT" : "  /  AT"),
+    mode: opts.battle ? "雙車追走・" + rivalLevels[p.difficulty].label : "計時挑戰",
+    time: fmt(elapsed),
+    speed: Math.round(p.max * 3.6) + " km/h",
+    drift: Math.floor(p.dist) + " m",
+    distance: Math.min(track.length, Math.floor(p.s)) + " / " + track.length + " m",
+    sections: splits.map((t, i) => fmt(t - (splits[i - 1] || 0))),
+  };
+}
+async function makePrint(result) {
+  // Freeze the scene synchronously. Encoding can run during the finish flash.
+  const frame = draw.photo(p, opts.battle);
+  const file = "TOUGE-RUSH-" + p.track + "-" + result.date + "-" + result.time.replace(/\D/g, "") + ".png";
+  const sheet = $("driverSheet");
+  await Promise.all([
+    sheet.decode().catch(() => {}),
+    document.fonts.load('800 40px "Noto Sans TC"',
+      result.name + result.title + result.mode + result.route + "總時間最高速度甩尾距離完成區段"),
+    document.fonts.load("54px race"),
+    document.fonts.load("54px bar"),
+  ]);
+  return prepareShare(resultCard(frame, sheet, result), file, "TOUGE RUSH " + result.route);
+}
+function showResult(result, image) {
+  const { title, subtitle, win, route, mode, car, time, speed, drift, distance, sections } = result;
+  // Retain readable text for assistive technology and if capture is unavailable.
+  let html = '<div class="result-copy"><div class="finisher"><span class="portrait"></span><b data-name></b><small>Lv. <i data-level></i></small></div>' +
+    row("賽道", route) + row("賽制", mode) + row("車輛", car) +
+    row("總時間", time) + row("最高速度", speed) + row("甩尾距離", drift) + row("完成距離", distance);
+  sections.forEach((t, i) => (html += row("區段 0" + (i + 1), t)));
+  html += "</div>";
+  if (image) {
+    html += '<div class="result-print"><img alt="本場比賽照片與成績單"><img alt=""></div>' +
+      '<div class="print-actions">' +
+      (image.canShare || image.canCopy ? '<button id="shareResult">' +
+        (image.canShare ? icon("share") + "分享成績" : icon("copy") + "複製分享圖") + '</button>' : "") +
+      '<button id="saveResult">' + icon("download") + (image.canShare || image.canCopy ? "儲存圖片" : "儲存分享圖") +
+      '</button></div><div id="resultStatus" role="status"></div>';
+  } else html += "<p>這次無法產生照片，仍可查看本場成績。</p>";
   modal(
-    title,
-    best ? "NEW BEST" : win ? "FINISH" : "GAME OVER",
+    title, subtitle,
     html,
     [
       ["再來一次", start, "action"],
@@ -1012,8 +1057,52 @@ function showResult(reason, best) {
     ],
     home,
   );
-  panel.className = "result " + (win ? "win" : "loss");
-  setDriver(panel, opts.name, opts.avatar);
+  panel.className = "result " + (win ? "win" : "loss") + (image ? " printed" : "");
+  panel.scrollTop = 0;
+  setDriver(panel, result.name, result.avatar);
+  if (image) bindPrint(image);
+}
+function bindPrint(image) {
+  const url = URL.createObjectURL(image.png);
+  const pictures = panel.querySelectorAll(".result-print img");
+  for (const img of pictures) img.src = url;
+  const status = $("resultStatus"), share = $("shareResult"), saveImage = $("saveResult");
+  let timer;
+  const message = text => {
+    clearTimeout(timer);
+    status.textContent = text;
+    timer = setTimeout(() => { status.textContent = ""; }, 3600);
+  };
+  if (share) share.onclick = async () => {
+    if (share.disabled) return;
+    share.disabled = true;
+    try {
+      if (image.canShare) await image.share();
+      else {
+        await image.copy();
+        message("已複製成績圖，可直接貼到社群。");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") message("無法直接分享，請先儲存圖片再上傳。");
+    } finally {
+      share.disabled = false;
+    }
+  };
+  saveImage.onclick = () => {
+    try {
+      image.download();
+      message("已送出下載，可到下載項目查看成績圖。");
+    } catch {
+      message("請長按或右鍵點選成績圖來儲存。");
+    }
+  };
+  panel.addEventListener("close", () => {
+    clearTimeout(timer);
+    URL.revokeObjectURL(url);
+    for (const img of pictures) img.removeAttribute("src");
+    if (share) share.onclick = null;
+    saveImage.onclick = null;
+  }, { once: true });
 }
 function drivingTips() {
   if (pad.name) {

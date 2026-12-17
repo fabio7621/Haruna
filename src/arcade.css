@@ -481,7 +481,7 @@ dialog.result {
 
 /* The portraits share one embedded 2 × 2 sheet. */
 .portrait {
-  background: #d2dcec url(@drivers@) var(--portrait) / 200% 200% no-repeat;
+  background: #d2dcec var(--driver-sheet) var(--portrait) / 200% 200% no-repeat;
   aspect-ratio: 1;
   flex: none;
   border: 1px solid #bddeff;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import "./share.test.js";
 import { at, exitBoostDuration, initial, limit, nextTurn, point, powerFactor, tick, trackFor } from "./model.js";
 import { blurStrength, cameraMotion } from "./speed.js";
 import { courseKey, routeMap } from "./course.js";

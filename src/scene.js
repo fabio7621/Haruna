@@ -7,7 +7,7 @@ import { createSpray } from "./spray.js";
 import { createSparks } from "./sparks.js";
 import { cameraMotion } from "./speed.js";
 import { edgeBlur } from "./blur.js";
-import { at, point, trackFor } from "./model.js";
+import { at, clamp, point, trackFor } from "./model.js";
 import { createIroha } from "./iroha.js";
 import { evolution } from "./evo.js";
 import { texture, glowTex } from "./car.js";
@@ -558,20 +558,37 @@ export function createScene(canvas, reduceMotion) {
   }
   function resize() {
     let ratio = innerWidth / innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75, 1900 / innerWidth));
-    renderer.setSize(innerWidth, innerHeight, false);
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.75, 1900 / innerWidth));
     cam.aspect = ratio;
     cam.updateProjectionMatrix();
   }
   resize();
   window.addEventListener("resize", resize);
   render.select = select;
+  // Copy in the same frame, before WebGL discards its back buffer. The race
+  // draws its own final frame immediately afterwards in the player's view.
+  render.photo = (p, battle) => {
+    const frame = document.createElement("canvas");
+    frame.width = 1280;
+    frame.height = 720;
+    try {
+      renderer.setDrawingBufferSize(frame.width, frame.height, 1);
+      cam.aspect = frame.width / frame.height;
+      cam.updateProjectionMatrix();
+      render(p, 0, battle, 0, null, 1, 0, true);
+      if (renderer.getContext().isContextLost()) throw new Error("WebGL context lost");
+      frame.getContext("2d").drawImage(canvas, 0, 0);
+      return frame;
+    } finally {
+      resize();
+    }
+  };
   return render;
-  function render(p, view, battle, dt, intro = null, zoom = 1, rush = 0) {
+  function render(p, view, battle, dt, intro = null, zoom = 1, rush = 0, photo = false) {
     const still = reduceMotion.matches || intro != null || !dt;
     const motion = still ? 0 : rush;
     const response = inertia(p, dt, still);
-    const fov = cam.aspect < 1 ? 76 + 3 * motion : 57 + [8, 6, 5][view] * motion;
+    const fov = photo ? 54 : cam.aspect < 1 ? 76 + 3 * motion : 57 + [8, 6, 5][view] * motion;
     if (cam.zoom !== zoom || cam.fov !== fov) {
       cam.fov = fov;
       cam.zoom = zoom;
@@ -648,7 +665,19 @@ export function createScene(canvas, reduceMotion) {
       cam.lookAt(...point(0.45, w, 0.44, p));
       target = r.a + Math.PI;
     }
-    if (!reduceMotion.matches) {
+    if (photo) {
+      // Look across the car from the open side of the road, with room for
+      // the gantry. Use the actual position even if the timer ran out early.
+      const nearGate = active.length - s < 12;
+      const behind = battle && s > p.op && s - p.op < 12;
+      const side = behind ? Math.sign(p.ow - w) || 1 : Math.sign(w) || 1;
+      const eye = clamp(w * 0.55 - side * 3.45, -4.8, 4.8);
+      const focus = nearGate ? w * 0.15 : w * 0.8;
+      const distance = nearGate ? (behind ? 10 : 9.35) : 7.4;
+      cam.position.set(...point(s - distance, eye, behind ? 2.45 : 1.85, p));
+      cam.lookAt(...point(s, focus, nearGate ? 2.64 : 1.1, p));
+      target = r.a + Math.atan2(focus - eye, distance);
+    } else if (!reduceMotion.matches) {
       if (p.hit > 0.2)
         cam.position.y += Math.sin(p.hit * 180) * (p.hit - 0.2) * 0.31;
       if (p.bump > 0)
