@@ -498,7 +498,8 @@ p {
   }
   .touch,
   .touch > div,
-  #shifter.manual {
+  #shifter.manual,
+  #shifter:has(#autoGas:not([hidden])) {
     display: flex;
     gap: 1.2vw;
   }
@@ -589,6 +590,56 @@ p {
   }
   #shifter button {
     height: 44px;
+  }
+  #shifter:not(.manual) [data-key] {
+    display: none;
+  }
+  #shifter #autoGas {
+    position: relative;
+    isolation: isolate;
+    width: 94px;
+    border: 0;
+    background: none;
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: #e0ecff;
+  }
+  #autoGas::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 8px 2px;
+    transform: skewX(-10deg);
+    border: 1px solid #92acd5;
+    background: linear-gradient(#263e62, #0c1932 52%, #061125);
+    box-shadow: inset 0 1px #d1e6ff40, 0 2px 3px #02071999;
+  }
+  #autoGas span {
+    width: 27px;
+    font: 13px/17px race;
+    color: #c1d3eb;
+    background: #050c1c;
+    border-radius: 2px;
+  }
+  #autoGas[aria-checked="true"]::before {
+    border-color: var(--gold);
+  }
+  #autoGas[aria-checked="true"] span {
+    background: var(--gold);
+    color: var(--ink);
+  }
+}
+@media (max-width: 660px) {
+  #shifter.manual #autoGas {
+    flex-direction: column;
+    gap: 1px;
+    width: 60px;
+    font-size: 11px;
+  }
+  #shifter.manual #autoGas::before {
+    inset: 2px;
+    transform: skewX(-6deg);
   }
 }
 @media (max-aspect-ratio: 3/5) {

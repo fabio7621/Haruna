@@ -173,7 +173,10 @@
   </div>
   <div><button data-key="Space">手煞</button><button data-key="ArrowDown">煞車</button><button data-key="ArrowUp">油門</button></div>
 </div>
-<div id="shifter"><button data-key="KeyQ">−</button><button data-key="KeyE">＋</button></div>
+<div id="shifter">
+  <button id="autoGas" type="button" role="switch" aria-checked="false" hidden>自動油門<span aria-hidden="true">OFF</span></button>
+  <button data-key="KeyQ">−</button><button data-key="KeyE">＋</button>
+</div>
 <div id="tips">↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　C 視角　ESC 暫停</div>
 </section>
 <dialog id="panel"></dialog>

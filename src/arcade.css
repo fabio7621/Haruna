@@ -1502,7 +1502,7 @@ footer {
   #dash {
     bottom: calc(6% + clamp(54px, 13vh, 92px));
   }
-  #hud:has(.manual) #dash {
+  #hud:has(.manual, #autoGas:not([hidden])) #dash {
     bottom: calc(7% + clamp(54px, 13vh, 92px) + 44px);
   }
   #radar {
@@ -1583,10 +1583,10 @@ footer {
   .menu {
     gap: 1vh;
   }
-  #hud:has(.manual) #dash {
+  #hud:has(.manual, #autoGas:not([hidden])) #dash {
     font-size: 2.25vh;
   }
-  #hud:has(.manual) .records {
+  #hud:has(.manual, #autoGas:not([hidden])) .records {
     font-size: 2.38vh;
   }
 }

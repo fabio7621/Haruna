@@ -1,3 +1,13 @@
+// Use the screen, not the window: a narrow desktop or split-screen tablet
+// can show the pedals without opting into phone-only driving aids.
+export function phoneControls(screen, coarsePointer) {
+  return coarsePointer && Math.min(screen.width, screen.height) < 600;
+}
+
+export function throttle(gas, brake, hand, automatic) {
+  return automatic ? (brake || hand ? 0 : 1) : gas;
+}
+
 // Keep browser gestures separate from the pointer events that drive the car.
 // Never block a pinch back to normal size if the browser has already zoomed.
 export function guardGameGestures(doc, viewport, pause) {

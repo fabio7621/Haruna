@@ -1,5 +1,5 @@
 import { drivers, columns, createReactions } from "./reactions.js";
-import { bindSteering, guardGameGestures } from "./steering.js";
+import { bindSteering, guardGameGestures, phoneControls, throttle } from "./steering.js";
 import { createController } from "./gamepad.js";
 import { loadTrueno } from "./trueno.js";
 import {
@@ -73,6 +73,7 @@ let opts = {
   sound: true,
   battle: false,
   manual: false,
+  autoGas: false,
   deadZone: 0.12,
   assist: true,
   view: 0,
@@ -93,6 +94,22 @@ const save = () => {
     localStorage.setItem("touge-v1", JSON.stringify(opts));
   } catch {}
 };
+const autoGas = $("autoGas");
+const coarsePointer = matchMedia("(pointer: coarse)");
+function syncAutoGas() {
+  autoGas.hidden = !phoneControls(window.screen, coarsePointer.matches);
+  autoGas.setAttribute("aria-checked", opts.autoGas);
+  autoGas.querySelector("span").textContent = opts.autoGas ? "ON" : "OFF";
+}
+autoGas.onclick = () => {
+  opts.autoGas = !opts.autoGas;
+  syncAutoGas();
+  save();
+  ping();
+};
+coarsePointer.addEventListener("change", syncAutoGas);
+window.addEventListener("resize", syncAutoGas);
+syncAutoGas();
 const record = () => courseKey(opts);
 const direction = (course) => course.uphill ? "上坡" : "下坡";
 const conditions = (course) =>
@@ -864,15 +881,19 @@ function drivingTips() {
     "C 視角　ESC 暫停";
 }
 function control() {
+  const gas = keys.has("ArrowUp") || keys.has("KeyW") ? 1 : pad.input.gas;
+  const brake = keys.has("ArrowDown") || keys.has("KeyS") ? 1 : pad.input.brake;
+  const hand = keys.has("Space") || pad.input.hand;
+  const automatic = state === "race" && !autoGas.hidden && opts.autoGas;
   return {
     axis:
       +(keys.has("ArrowRight") || keys.has("KeyD")) -
         +(keys.has("ArrowLeft") || keys.has("KeyA")) ||
       steering.axis ||
       pad.input.axis,
-    gas: keys.has("ArrowUp") || keys.has("KeyW") ? 1 : pad.input.gas,
-    brake: keys.has("ArrowDown") || keys.has("KeyS") ? 1 : pad.input.brake,
-    hand: keys.has("Space") || pad.input.hand,
+    gas: throttle(gas, brake, hand, automatic),
+    brake,
+    hand,
   };
 }
 function press(k) {
