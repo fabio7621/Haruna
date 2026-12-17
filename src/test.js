@@ -374,7 +374,7 @@ import { bindSteering, guardGameGestures, throttle } from "./steering.js";
   }
 }
 
-import { flash, launchZoom } from "./arcade.js";
+import { flash, launchZoom, speedEffect } from "./arcade.js";
 {
   const plate = {
     dataset: {},
@@ -406,6 +406,22 @@ import { flash, launchZoom } from "./arcade.js";
   assert.equal(launchZoom(60), 1);
 }
 console.log("Countdown lights, launch zoom and finish plate OK");
+
+{
+  assert.equal(speedEffect(0, 45, 1), 0);
+  assert.equal(speedEffect(1, 180, 1), 1);
+  assert.ok(Math.abs(speedEffect(0, 87.5, 3) - 0.5) < 1e-6);
+  const accelerating = speedEffect(0, 130, 0.21);
+  assert.ok(accelerating > 0.63 && accelerating < 0.64);
+  const braking = speedEffect(accelerating, 0, 0.21);
+  assert.ok(braking > 0 && braking < accelerating);
+  for (const fps of [30, 60, 120]) {
+    let rush = 0;
+    for (let i = 0; i < fps; i++) rush = speedEffect(rush, 100, 1 / fps);
+    assert.ok(Math.abs(rush - speedEffect(0, 100, 1)) < 1e-12);
+  }
+}
+console.log("Camera and wind speed ramp OK");
 
 // Cross-check against the measured mesh bounds using Three's 3D box test.
 // Use the same pitch/yaw order as the renderer, independently of the solver.

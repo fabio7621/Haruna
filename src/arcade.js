@@ -1,4 +1,4 @@
-import { ends, length, limit } from "./model.js";
+import { clamp, ends, length, limit } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 const polar = (deg, r) => {
@@ -65,6 +65,13 @@ export function launchZoom(elapsed) {
   const pulse =
     elapsed < 0.1 ? 1 - (1 - elapsed / 0.1) ** 2 : ((0.6 - elapsed) / 0.5) ** 3;
   return 1 - 0.068 * pulse;
+}
+
+// The camera and wind share a gradual ramp from 45 to 130 km/h.
+export function speedEffect(previous, speedKmh, dt) {
+  const x = clamp((speedKmh - 45) / (130 - 45), 0, 1);
+  const target = x * x * (3 - 2 * x);
+  return previous + (target - previous) * (1 - Math.exp(-dt / 0.21));
 }
 
 function startSignal(value, type) {

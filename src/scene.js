@@ -475,15 +475,17 @@ export function createScene(canvas, reduceMotion) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75, 1900 / innerWidth));
     renderer.setSize(innerWidth, innerHeight, false);
     cam.aspect = ratio;
-    cam.fov = ratio < 1 ? 76 : 57;
     cam.updateProjectionMatrix();
   }
   resize();
   window.addEventListener("resize", resize);
   render.select = select;
   return render;
-  function render(p, view, battle, dt, intro = null, zoom = 1) {
-    if (cam.zoom !== zoom) {
+  function render(p, view, battle, dt, intro = null, zoom = 1, rush = 0) {
+    const motion = reduceMotion.matches || intro != null ? 0 : rush;
+    const fov = cam.aspect < 1 ? 76 + 3 * motion : 57 + [8, 6, 5][view] * motion;
+    if (cam.zoom !== zoom || cam.fov !== fov) {
+      cam.fov = fov;
       cam.zoom = zoom;
       cam.updateProjectionMatrix();
     }
@@ -523,10 +525,10 @@ export function createScene(canvas, reduceMotion) {
         ? base < station + 27 && base + 96 > station - 285
         : base < station + 285 && base + 96 > station - 27;
     }
-    let h = [2.04, 3.2, 1.1][view],
+    let h = [2.04, 3.2, 1.1][view] - [0.18, 0.16, 0.08][view] * motion,
       d =
         [p.ae86 ? 5.72 : 6.15, 8.62, -2.19][view] +
-        (view === 2 ? 0 : p.v * 0.011);
+        (view === 2 ? 0 : p.v * 0.011 * (1 - 0.75 * motion));
     let follow = r.a + dir * 0.72 + slip * 0.2;
     cam.position
       .copy(player.position)

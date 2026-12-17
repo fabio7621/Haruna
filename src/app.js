@@ -7,6 +7,7 @@ import {
   tach,
   flash,
   launchZoom,
+  speedEffect,
   courseProgress,
   turnSign,
   driverName,
@@ -131,6 +132,7 @@ let state = "home",
   splits,
   previousSplits,
   go,
+  rush = 0,
   last = 0,
   msg = 0,
   keys = new Set(),
@@ -144,7 +146,8 @@ let turbo,
   skid,
   rainNoise,
   sprayNoise,
-  wind;
+  wind,
+  fastWind;
 function initAudio() {
   if (!opts.sound || !window.AudioContext) return;
   if (audio) {
@@ -181,6 +184,7 @@ function initAudio() {
   engine = createEngine(audio, mix, buf);
   skid = createSkid(audio, mix, buf);
   wind = noise(390, 0.8);
+  fastWind = noise(1250, 0.65);
   rainNoise = noise(3500, 0.65);
   sprayNoise = noise(1050, 1.1);
 }
@@ -214,6 +218,11 @@ function volume() {
   );
   engine(run && opts.sound ? p : null, run ? control().gas : 0, n);
   wind.gain.setTargetAtTime(run ? p.v * 0.007 : 0, n, 0.07);
+  fastWind.gain.setTargetAtTime(
+    run && opts.sound ? 0.105 * rush * Math.min(1, p.v / 34) : 0,
+    n,
+    0.1,
+  );
   const wet = run && p.rain && opts.sound;
   rainNoise.gain.setTargetAtTime(wet ? 0.085 : 0, n, 0.045);
   sprayNoise.gain.setTargetAtTime(
@@ -743,6 +752,7 @@ async function start() {
   state = "ready";
   p = initial(opts.ae86, opts);
   p.view = opts.view;
+  rush = 0;
   elapsed = 0;
   left = 76;
   cp = 0;
@@ -1148,7 +1158,8 @@ function update(dt) {
     : null;
   const zoom =
     state === "race" && !reduceMotion.matches ? launchZoom(elapsed) : 1;
-  draw(p, p.view, opts.battle, dt, shot, zoom);
+  rush = speedEffect(rush, p.v * 3.6, dt);
+  draw(p, p.view, opts.battle, dt, shot, zoom, rush);
   volume();
   if (intro || state === "end") return;
   map();
