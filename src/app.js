@@ -12,6 +12,7 @@ import {
   driverName,
   splitDelta,
 } from "./arcade.js";
+import { createEngine } from "./engine.js";
 import { createSkid } from "./skid.js";
 import { deck, cue } from "./music.js";
 import { createScene } from "./scene.js";
@@ -117,8 +118,7 @@ let turbo,
   music,
   audio,
   mix,
-  osc = [],
-  motor,
+  engine,
   skid,
   wind;
 function initAudio() {
@@ -136,19 +136,6 @@ function initAudio() {
     $("preview").disabled = true;
     $("previewText").textContent = "音樂無法載入";
   });
-  motor = audio.createGain();
-  motor.gain.value = 0;
-  motor.connect(mix);
-  let low = audio.createBiquadFilter();
-  low.frequency.value = 780;
-  low.connect(motor);
-  for (let i = 0; i < 3; i++) {
-    let o = audio.createOscillator();
-    o.type = i ? "triangle" : "sawtooth";
-    o.connect(low);
-    o.start();
-    osc.push(o);
-  }
   let buf = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
   turbo = buf;
   let data = buf.getChannelData(0);
@@ -167,6 +154,7 @@ function initAudio() {
     src.start();
     return g;
   }
+  engine = createEngine(audio, mix, buf);
   skid = createSkid(audio, mix, buf);
   wind = noise(390, 0.8);
 }
@@ -198,11 +186,7 @@ function volume() {
           ? "hold"
           : "stop",
   );
-  if (run)
-    osc.forEach((o, i) =>
-      o.frequency.setTargetAtTime((p.rpm / 60) * [1, 2.01, 3.98][i], n, 0.026),
-    );
-  motor.gain.setTargetAtTime(run ? 0.075 + 0.064 * control().gas : 0, n, 0.04);
+  engine(run && opts.sound ? p : null, run ? control().gas : 0, n);
   wind.gain.setTargetAtTime(run ? p.v * 0.007 : 0, n, 0.07);
   skid(state === "race" && opts.sound ? p : null, n);
 }
@@ -1108,28 +1092,12 @@ function loop(now) {
     input = control();
   while (accum >= step) {
     let hit = p.hit,
-      bump = p.bump,
-      shift = p.shift;
+      bump = p.bump;
     tick(p, input, step, opts.assist, opts.manual, opts.battle);
     const event = react(p, opts.battle, elapsed);
     if (event) reaction(event);
     else if (hideQuipAt && elapsed >= hideQuipAt) reaction(null);
     if ((!hit && p.hit) || (!bump && p.bump)) ping(78, 0.23);
-    if (!shift && p.shift && audio && p.v > 12) {
-      let burst = audio.createGain(),
-        src = audio.createBufferSource(),
-        n = audio.currentTime;
-      let h = audio.createBiquadFilter();
-      h.type = "bandpass";
-      h.frequency.setValueAtTime(4200, n);
-      h.frequency.exponentialRampToValueAtTime(620, n + 0.24);
-      src.buffer = turbo;
-      src.connect(h).connect(burst).connect(mix);
-      burst.gain.setValueAtTime(0.47, n);
-      burst.gain.exponentialRampToValueAtTime(0.001, n + 0.26);
-      src.start();
-      src.stop(n + 0.28);
-    }
     elapsed += step;
     left -= step;
     accum -= step;
