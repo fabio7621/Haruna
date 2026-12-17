@@ -60,7 +60,8 @@ export function createSkid(ctx, output, noise) {
     }
     active = true;
     const speed = Math.min(car.v / 45, 1);
-    const pitch = 735 + speed * 340 + strength * 270;
+    // Leave space for the spray in the wet mix.
+    const pitch = (735 + speed * 340 + strength * 270) * (car.rain ? 0.88 : 1);
     tread.frequency.setTargetAtTime(195 + speed * 145, now, 0.038);
     scrub.frequency.setTargetAtTime(pitch * 0.83, now, 0.035);
     howl.frequency.setTargetAtTime(pitch * 1.095, now, 0.065);
@@ -77,6 +78,6 @@ export function createSkid(ctx, output, noise) {
       sliding = true;
     }
     if (strength < 0.1) sliding = false;
-    level.gain.setTargetAtTime(strength * 0.84, now, attack ? 0.01 : 0.04);
+    level.gain.setTargetAtTime(strength * (car.rain ? 0.68 : 0.84), now, attack ? 0.01 : 0.04);
   };
 }

@@ -1,30 +1,84 @@
 import assert from "node:assert/strict";
-import { at, ends, initial, tick, nextTurn, limit } from "./model.js";
-for (let ae86 of [false, true])
-  for (let mode of ["normal", "drift", "low", "mt", "duel", "coast", "wall"]) {
-    let p = initial(ae86),
+import { at, ends, initial, length, limit, nextTurn, point, tick, turns } from "./model.js";
+import { courseKey } from "./course.js";
+
+const climb = { uphill: true };
+for (let s = 0; s <= length; s += 25) {
+  const up = at(s, climb), down = at(length - s);
+  assert.equal(up.slope, -down.slope);
+  assert.equal(up.k, -down.k);
+  assert.equal(up.a, down.a + Math.PI);
+  const opposite = point(length - s, -2);
+  point(s, 2, 0, climb).forEach((n, i) => assert.ok(Math.abs(n - opposite[i]) < 1e-9));
+}
+for (const [s, span, angle] of turns) {
+  const start = length - s - span;
+  const t = nextTurn(start, climb);
+  assert.deepEqual(t, [start, span, -angle]);
+  assert.ok(limit(t, { rain: true }) < limit(t));
+}
+const courses = [{}, climb, { rain: true }, { uphill: true, rain: true }];
+const old = { battle: false, manual: false, assist: true };
+assert.equal(courseKey(old), "010");
+assert.equal(courseKey({ ...old, ae86: true }), "ae86-010");
+assert.equal(new Set(courses.map(c => courseKey({ ...old, ...c }))).size, 4);
+
+function drive(p, frames, input) {
+  const controls = { axis: 0, hand: false, gas: 0, brake: 0, ...input };
+  for (let i = 0; i < frames; i++) tick(p, controls, 1 / 120);
+  return p;
+}
+for (const uphill of [false, true]) {
+  const penalty = [];
+  for (const ae86 of [false, true]) {
+    const car = (rain, v = 0) => ({
+      ...initial(ae86, { uphill, rain }), v, gear: v ? 3 : 1,
+    });
+    const stop = rain => drive(car(rain, 30), 480, { brake: 1 });
+    const dry = stop(false), wet = stop(true);
+    assert.equal(wet.v, 0);
+    assert.equal(dry.v, 0);
+    assert.ok(wet.s > dry.s * 1.2);
+    const launch = rain => drive(car(rain), 120, { gas: 1 }).v;
+    penalty.push(launch(false) - launch(true));
+    const slide = rain => drive(car(rain, 22), 36, { axis: 1, hand: true });
+    const a = slide(false), b = slide(true);
+    assert.ok(b.slip > a.slip);
+    drive(a, 30, { gas: 1 });
+    drive(b, 30, { gas: 1 });
+    assert.ok(b.slide > a.slide && b.slip > a.slip);
+  }
+  assert.ok(penalty[1] > penalty[0] && penalty[0] > 0);
+}
+assert.ok(drive(initial(false, climb), 120, { gas: 1 }).v <
+  drive(initial(), 120, { gas: 1 }).v);
+
+for (const course of courses)
+  for (const ae86 of [false, true]) simulate(ae86, course);
+
+function simulate(ae86, course) {
+  for (const mode of ["normal", "drift", "low", "mt", "duel", "coast", "wall"]) {
+    let p = initial(ae86, course),
       hits = 0,
       last = 0,
       axis = 0,
       cp = 0,
       times = [],
       angle = 0,
-      drifts = 0,
-      hitlist = [],
-      diff = 0;
+      hitlist = [];
     for (let i = 1; i < 120 * 300; i++) {
-      let t = nextTurn(p.s),
+      let t = nextTurn(p.s, p),
         goal = t
           ? Math.min(
               40,
               Math.sqrt(
-                ((limit(t) / 3.6) * 0.88) ** 2 +
-                  15 * Math.max(0, t[0] - p.s - 6),
+                ((limit(t, p) / 3.6) * 0.88) ** 2 +
+                  (p.rain ? 11 : 15) * Math.max(0, t[0] - p.s - 6),
               ),
             )
           : 46;
       let error =
-        at(p.s + Math.max(6, p.v * 0.46)).a - at(p.s).a - p.dir - 0.03 * p.w;
+        at(p.s + Math.max(6, p.v * 0.46), p).a - at(p.s, p).a - p.dir - 0.03 * p.w;
       let drift =
         t &&
         Math.abs(t[2]) > 110 &&
@@ -62,7 +116,6 @@ for (let ae86 of [false, true])
         hits++;
         hitlist.push(Math.floor(p.s));
       }
-      if (Math.abs(p.slip) > 0.18) drifts++;
       angle = Math.max(angle, Math.abs(p.slip) * 57.3);
       if (i / 120 > 76 + 65 * cp) {
         console.log(mode, "timeout", p.s);
@@ -82,6 +135,7 @@ for (let ae86 of [false, true])
     if (mode === "drift") assert.ok(angle > 20 && p.dist > 100);
     console.log(
       ae86 ? "AE86" : "EVO",
+      p.uphill ? "HC" : "DH", p.rain ? "wet" : "dry",
       mode,
       times,
       "time",
@@ -97,6 +151,7 @@ for (let ae86 of [false, true])
       p.op,
     );
   }
+}
 
 // Check the real wheel transforms at rest, halfway through a roll and at full steering lock.
 import * as T from "three";
@@ -348,15 +403,14 @@ console.log("Countdown lights, launch zoom and finish plate OK");
 // Cross-check against the measured mesh bounds using Three's 3D box test.
 // Use the same pitch/yaw order as the renderer, independently of the solver.
 import { OBB } from "three/addons/math/OBB.js";
-import { point } from "./model.js";
-function chassis(s, w, yaw, ae86) {
-  const road = at(s);
+function chassis(s, w, yaw, ae86, course) {
+  const road = at(s, course);
   const pose = new T.Matrix4()
     .makeRotationFromEuler(
       new T.Euler(-Math.atan(road.slope), -road.a, 0, "YXZ"),
     )
     .multiply(new T.Matrix4().makeRotationY(-yaw));
-  pose.setPosition(...point(s, w));
+  pose.setPosition(...point(s, w, 0, course));
   return new OBB(
     new T.Vector3(0, 0.7, ae86 ? -0.075 : -0.013).applyMatrix4(pose),
     new T.Vector3(ae86 ? 0.967 : 1.024, 0.65, ae86 ? 2.149 : 2.222),
@@ -365,8 +419,8 @@ function chassis(s, w, yaw, ae86) {
 }
 function checkClearance(p) {
   if (Math.abs(p.s - p.op) > 6) return;
-  const player = chassis(p.s, p.w, p.dir + p.slip, p.ae86);
-  const rival = chassis(p.op, p.ow, p.rivalYaw, false);
+  const player = chassis(p.s, p.w, p.dir + p.slip, p.ae86, p);
+  const rival = chassis(p.op, p.ow, p.rivalYaw, false, p);
   assert.ok(!player.intersectsOBB(rival), "overlap at " + JSON.stringify(p));
   assert.ok(Math.abs(p.w) <= 4.53 && Math.abs(p.ow) <= 4.45);
 }
@@ -409,6 +463,40 @@ for (const ae86 of [true, false]) {
 console.log(
   "Both cars clear 3D bounds after rear, side, rail and drift impacts",
 );
+
+// The renderer can miss individual 120 Hz substeps. Keep brief, localised
+// contacts alive between frames, including a light rub below the shake threshold.
+for (const course of courses) {
+  function contact(start, battle = true) {
+    const p = Object.assign(initial(true, course), { s: 60, op: 60, v: 30, ov: 30 }, start);
+    tick(p, coast, 1 / 120, true, false, battle);
+    return p;
+  }
+  const rub = contact({ w: -0.7, ow: 1.35, dir: 0.02 });
+  assert.equal(rub.bump, 0);
+  assert.equal(rub.impacts[0].type, "panel");
+  assert.ok(rub.impacts[0].w > rub.w && rub.impacts[0].w < rub.ow);
+  const rear = contact({ op: 64.48, w: 0, ow: 0, ov: 18 });
+  assert.equal(rear.impacts[0].type, "bumper");
+  assert.ok(rear.impacts[0].s > rear.s && rear.impacts[0].s < rear.op);
+  const pinned = contact({ w: 2.43, ow: 4.45, dir: 0.14 });
+  assert.deepEqual(pinned.impacts.map(e => e.type), ["panel", "rivalRail"]);
+  assert.equal(contact({ w: 4.45, op: 80 }).impacts.length, 0);
+  for (const side of [-1, 1]) {
+    const rail = contact({ w: side * 4.52, dir: side * 0.14 }, false);
+    for (let i = 0; i < 8; i++) {
+      rail.w = side * 4.52;
+      rail.dir = side * 0.14;
+      tick(rail, coast, 1 / 120);
+    }
+    assert.equal(rail.impacts.length, 1);
+    assert.equal(rail.impacts[0].type, "rail");
+    assert.ok(rail.impacts[0].w * side > 5.5);
+    drive(rail, 36, {});
+    assert.equal(rail.impacts.length, 0);
+  }
+}
+console.log("Panel, bumper and guardrail sparks and cooldown OK");
 
 // Model the browser's default touch actions separately from the pointer
 // events covered by the steering tests above.

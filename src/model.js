@@ -37,6 +37,10 @@ const plan = [
 export const turns = plan.flat(),
   length = ends[3],
   clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const climbTurns = [...turns].reverse().map(([s, span, angle]) => [
+  length - s - span, span, -angle,
+]);
+const wetGrip = 0.78;
 const road = [];
 let x = 0,
   z = 30,
@@ -58,9 +62,12 @@ for (let s = -30; s <= 5400; s++) {
   y -= slope;
   a += k;
 }
-export function at(s) {
-  s = clamp(s, -29, 5398);
-  let n = Math.floor(s),
+// Race distance always increases. Reverse the road frame, not the world mesh.
+export function at(s, course) {
+  const reverse = course?.uphill;
+  // Extend the straight past the uphill finish for the chase camera.
+  s = Math.min(reverse ? length - s : s, 5398);
+  let n = Math.max(-30, Math.floor(s)),
     f = s - n,
     p = road[n + 30],
     q = road[n + 31];
@@ -68,29 +75,32 @@ export function at(s) {
     x: p.x + (q.x - p.x) * f,
     y: p.y + (q.y - p.y) * f,
     z: p.z + (q.z - p.z) * f,
-    a: p.a + p.k * f,
-    slope: p.slope,
-    k: p.k,
+    a: p.a + p.k * f + (reverse ? Math.PI : 0),
+    slope: reverse ? -p.slope : p.slope,
+    k: reverse ? -p.k : p.k,
   };
 }
-export function point(s, w = 0, h = 0) {
-  let p = at(s);
+export function point(s, w = 0, h = 0, course) {
+  let p = at(s, course);
   return [p.x + w * Math.cos(p.a), p.y + h, p.z + w * Math.sin(p.a)];
 }
-export function nextTurn(s) {
-  return turns.find(([d, l]) => d + l - 18 > s);
+export function nextTurn(s, course) {
+  return (course?.uphill ? climbTurns : turns).find(([d, l]) => d + l - 18 > s);
 }
-export function limit(t) {
+export function limit(t, course) {
+  const grip = course?.rain ? wetGrip : 1;
   return t
     ? Math.floor(
-        Math.sqrt((((11.5 * (t[1] - 16)) / Math.abs(t[2])) * 180) / Math.PI) *
+        Math.sqrt((((11.5 * grip * (t[1] - 16)) / Math.abs(t[2])) * 180) / Math.PI) *
           3.6,
       )
     : 180;
 }
-export function initial(ae86 = false) {
+export function initial(ae86 = false, { uphill = false, rain = false } = {}) {
   return {
     ae86,
+    uphill,
+    rain,
     s: 0,
     w: -1.9,
     v: 0,
@@ -112,6 +122,7 @@ export function initial(ae86 = false) {
     rivalBraking: false,
     rivalYaw: 0,
     contact: false,
+    impacts: [],
     push: 0,
     rivalPush: 0,
     bump: 0,
@@ -120,6 +131,22 @@ export function initial(ae86 = false) {
   };
 }
 export const redlines = [0, 64, 102, 141, 184, 240];
+// Keep contacts across physics substeps. A sustained scrape produces short,
+// spaced bursts instead of one burst per solver iteration.
+export const sparkLife = 0.21;
+function impact(p, type, s, w, speed, strength) {
+  if (p.impacts.some((e) => e.type === type && e.age < 0.11)) return;
+  p.impacts.push({ type, s, w, speed, strength: Math.min(1, strength), age: 0 });
+}
+function railImpact(p, w, rival = false) {
+  const speed = rival ? p.ov : p.v;
+  if (speed < 1) return;
+  const side = Math.sign(w);
+  const yaw = rival ? p.rivalYaw : p.dir + p.slip;
+  const s = (rival ? p.op : p.s) + 1.75 * clamp(yaw * side * 10, -1, 1);
+  impact(p, rival ? "rivalRail" : "rail", s, side * 5.87, speed, speed / 36);
+}
+
 // Reduced-order bicycle model. Integrate travel heading separately from body yaw.
 // Lateral demand saturates with speed. Rear unloading and handbrake sustain sideslip.
 export function tick(
@@ -132,7 +159,10 @@ export function tick(
 ) {
   let { gas, brake, hand, axis } = input,
     { v, s, w, dir, slip } = p,
-    { k, slope } = at(s);
+    { k, slope } = at(s, p);
+  for (const event of p.impacts) event.age += dt;
+  while (p.impacts[0]?.age >= sparkLife) p.impacts.shift();
+  const traction = p.rain ? wetGrip : 1;
   const blend = (value, target, rate) =>
     value + (target - value) * (1 - Math.exp(-rate * dt));
   p.steer = blend(p.steer, axis, axis ? 8 : 11);
@@ -144,12 +174,14 @@ export function tick(
     0.54,
   );
   let drift = hand ? 1 : load * Math.abs(p.steer) * Math.min(v / 22, 1);
-  p.slide = blend(p.slide, drift, hand ? 10 : 1.75);
+  // Wet rear tyres break away sooner on a lift and take longer to settle.
+  if (p.rain && !hand) drift *= 1.25;
+  p.slide = blend(p.slide, drift, hand ? 10 : p.rain ? 1.42 : 1.75);
   const angle = clamp(v / 13, 0, 1),
     slide = p.slide * angle;
   // Front axle steering and rear axle slip, with reduced lock at speed.
   let steer = p.steer,
-    grip = 14.6 * (1 - 0.11 * slide - 0.12 * brake);
+    grip = 14.6 * traction * (1 - 0.11 * slide - 0.12 * brake);
   let demand =
     (v * Math.tan(steer * (0.235 / (1 + v * v * 0.00185)))) / wheelbase;
   let correction =
@@ -163,14 +195,14 @@ export function tick(
   p.yaw = blend(p.yaw, target, 7 + slide * 1.5 + load * 3);
   const sign = Math.sign(Math.abs(steer) > 0.18 ? steer : p.yaw);
   let rear =
-    slide *
+    slide * (p.rain ? 1.08 : 1) *
     (counter ? 0.35 : 1) *
     sign *
     Math.min(1, Math.abs(steer) * 0.83 + Math.abs(p.yaw) * 0.62);
   p.slip = blend(
     slip,
     angle * (rear * (p.ae86 ? 0.73 : 0.66) + p.yaw * 0.085),
-    counter ? 6.5 : hand ? 5 : gas ? 3.8 : 3.1,
+    (counter ? 6.5 : hand ? 5 : gas ? 3.8 : 3.1) * (hand ? 1 : Math.sqrt(traction)),
   );
   const speed = v * 3.6;
   p.shift = Math.max(0, p.shift - dt);
@@ -191,13 +223,15 @@ export function tick(
       ? [0, 8.3, 6.2, 4.3, 3.1, 2.6][p.gear] *
         (0.6 + 0.4 * Math.min(1, ratio * 2))
       : 0;
+  // RWD loses more launch traction than AWD. Both cars lose braking grip.
+  const drive = p.rain ? 1 - (p.ae86 ? 0.18 : 0.1) * clamp(1.25 - v / 42, 0.3, 1) : 1;
   let acc =
-    power * gas * (p.ae86 ? 0.94 : 1) * (1 - 0.55 * hand) +
+    power * gas * (p.ae86 ? 0.94 : 1) * (1 - 0.55 * hand) * drive +
     slope * 9.81 -
     0.74 -
     0.00125 * v * v -
-    12 * brake -
-    6 * hand -
+    12 * brake * traction -
+    6 * hand * traction -
     3.2 * Math.abs(slip) -
     Math.abs(p.yaw) * 1.45 -
     (ratio > 1 ? 5 : 0);
@@ -221,6 +255,7 @@ export function tick(
   p.braking = !!brake || hand;
   p.handbrake = hand;
   if (Math.abs(p.w) > 4.53) {
+    railImpact(p, p.w);
     let side = Math.sign(p.w);
     p.w = side * 4.52;
     if (p.dir * side > 0) {
@@ -241,24 +276,26 @@ export function tick(
 // Attack the open side on approach, then hold that side until both cars clear.
 function driveRival(p, dt) {
   const gap = p.s - p.op;
-  const turn = nextTurn(p.op);
+  const turn = nextTurn(p.op, p);
+  const traction = p.rain ? wetGrip : 1;
+  const climb = p.uphill ? -at(p.op, p).slope * 9.81 : 0;
   const chase = clamp(gap / 22, 0, 1);
-  const straight = (turn ? 36 : 40) + 6 * chase;
+  const straight = ((turn ? 36 : 40) + 6 * chase) * Math.sqrt(traction) - 4 * climb;
   const goal = turn
     ? Math.min(
         straight,
         Math.sqrt(
-          ((limit(turn) / 3.6) * (0.82 + 0.055 * chase)) ** 2 +
-            16 * Math.max(0, turn[0] - p.op - 7 + 4 * chase),
+          ((limit(turn, p) / 3.6) * (0.82 + 0.055 * chase)) ** 2 +
+            16 * traction * Math.max(0, turn[0] - p.op - 7 + 4 * chase),
         ),
       )
     : straight;
-  const acceleration = p.op < 90 ? 6.6 : 4.9 + 1.65 * chase;
+  const acceleration = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) * Math.sqrt(traction) - 2 * climb;
   p.rivalBraking = goal < p.ov - 0.25;
-  p.ov += clamp(goal - p.ov, -9 * dt, acceleration * dt);
+  p.ov += clamp(goal - p.ov, -(9 * traction + climb) * dt, acceleration * dt);
   p.op += p.ov * dt;
 
-  const curve = at(p.op + 12).k;
+  const curve = at(p.op + 12, p).k;
   if (gap > 40 || gap < -9) p.attackSide = 0;
   if (gap > 4 && gap < 32 && (!p.attackSide || p.attackSide * p.w > 1.6)) {
     // Prefer the apex if there is room, otherwise take the outside.
@@ -271,7 +308,9 @@ function driveRival(p, dt) {
     ? p.attackSide * 3.15
     : 1.35 + 1.45 * Math.tanh(curve * 80);
   const lateral = clamp((line - p.ow) * 2.6, -5, 5);
-  p.ow = clamp(p.ow + (lateral + p.rivalPush) * dt, -4.45, 4.45);
+  const ow = p.ow + (lateral + p.rivalPush) * dt;
+  if (Math.abs(ow) > 4.45) railImpact(p, ow, true);
+  p.ow = clamp(ow, -4.45, 4.45);
   p.rivalPush *= Math.exp(-6 * dt);
   const heading = Math.atan2(lateral, Math.max(14, p.ov));
   p.rivalYaw += (heading - p.rivalYaw) * (1 - Math.exp(-12 * dt));
@@ -281,8 +320,8 @@ function driveRival(p, dt) {
 
 // Oriented footprints in the same ground plane as point(), with -Z forward.
 // Mesh bounds include the mirrors. The AE86 origin is aft of its centre.
-function footprint(s, w, yaw, ae86) {
-  const road = at(s),
+function footprint(s, w, yaw, ae86, course) {
+  const road = at(s, course),
     sin = Math.sin(road.a),
     cos = Math.cos(road.a);
   const fx = Math.sin(road.a + yaw),
@@ -337,8 +376,8 @@ function resolveContact(p, lateral) {
   // Re-project after each correction because the road bends and one car
   // may be pinned against a rail. Only apply the impact impulse once.
   for (let pass = 0; pass < 6; pass++) {
-    const a = footprint(p.s, p.w, p.dir + p.slip, p.ae86);
-    const b = footprint(p.op, p.ow, p.rivalYaw, false);
+    const a = footprint(p.s, p.w, p.dir + p.slip, p.ae86, p);
+    const b = footprint(p.op, p.ow, p.rivalYaw, false, p);
     const hit = overlap(a, b);
     if (!hit) return;
     p.contact = true;
@@ -355,6 +394,15 @@ function resolveContact(p, lateral) {
         p.v * alongTravel -
         p.push * side;
       if (closing > 0) {
+        if (closing > 0.25) {
+          // Midpoint of the shared bumper or side panel in road coordinates.
+          const end = Math.abs(forward) > Math.abs(side);
+          const s = end
+            ? p.s - (Math.sign(forward) * a.halfLength) / a.scale
+            : (p.s + p.op) / 2;
+          const w = end ? (p.w + p.ow) / 2 : p.w - Math.sign(side) * a.halfWidth;
+          impact(p, end ? "bumper" : "panel", s, w, (p.v + p.ov) / 2, closing / 10);
+        }
         // Equal masses, a little restitution. Lateral impulses decay with grip.
         const impulse = 0.56 * closing;
         p.v = clamp(p.v + impulse * alongTravel, 0, 63);
@@ -373,6 +421,8 @@ function resolveContact(p, lateral) {
       ow = p.ow - move * rivalSide;
     const blocked = w - clamp(w, -4.52, 4.52);
     const rivalBlocked = ow - clamp(ow, -4.45, 4.45);
+    if (blocked) railImpact(p, w);
+    if (rivalBlocked) railImpact(p, ow, true);
     p.ow = clamp(ow - blocked, -4.45, 4.45);
     p.w = clamp(w - rivalBlocked, -4.52, 4.52);
   }

@@ -944,3 +944,247 @@
     height: 27px;
   }
 }
+
+/* Route and weather, gold selection against the cabinet's blue trim. */
+#home #course {
+  width: 96%;
+  height: 2.95em;
+  margin-left: 0;
+  justify-content: space-evenly;
+  gap: 0;
+  padding: 0 0.5em;
+  transform: skew(-9deg);
+  background: var(--panel);
+  border: 1px solid #8daed6;
+  box-shadow: 0 2px 3px #01081d;
+  color: #f3f9ff;
+  font-style: italic;
+}
+#course span:first-child {
+  color: #ffdd65;
+  letter-spacing: 0.1em;
+}
+#course b {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+#course svg {
+  color: #87deff;
+}
+#course span:last-child svg {
+  color: #ffdf74;
+}
+#home #course:hover,
+#home #course:focus-visible {
+  border-color: #ffcf51;
+  filter: brightness(1.25);
+}
+#home.rainy:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='207' height='147'%3E%3Cpath stroke='%23c5e6ff' opacity='.22' d='M51 8l-7 19M13 102l-4 12M179 91l-9 24M137 14l-3 8M94 53l-5 13M109 110l-7 20M32 65l-2 7M164 48l-2 6M67 96l-4 10M193 8l-6 16'/%3E%3C/svg%3E"),
+    linear-gradient(#0b1f47a8, #28476c50 55%, #0a213b77);
+}
+.course-select {
+  width: min(92vw, 142vh, 1160px);
+  padding: 0;
+  font-size: clamp(12px, min(1.58vw, 2.45vh), 20px);
+  border: 2px solid #a4c8eb;
+  box-shadow: 0 0 0 3px #02061b, 0 0.5em 2em #000b;
+  background: linear-gradient(120deg, #203c67, #050e23 65%, #233657);
+}
+.course-select h2 {
+  margin: 0;
+  padding: 0.36em 1em;
+  background:
+    repeating-linear-gradient(115deg, #1a274533 0 5px, transparent 5px 9px),
+    linear-gradient(110deg, #b71228 0 6.15em, #ffbd41 6.15em 6.35em, #213f70 6.35em, #0c162e 85%);
+  font-size: 1.54em;
+  border-bottom: 2px solid #9bb9d8;
+  letter-spacing: 0.045em;
+}
+.course-select h2 small {
+  margin-left: 2.45em;
+  font: 1em/1 race;
+  color: #f8faff;
+}
+.course-select .close {
+  font-size: 0.85em;
+  top: 0.72em;
+  right: 1.35em;
+}
+.course-photo {
+  position: relative;
+  height: min(44vh, 28vw, 360px);
+  overflow: hidden;
+  background: #0e1c31 url(@sky@) center/cover;
+  border-bottom: 2px solid #7895c6;
+  text-shadow: 0 2px 4px #010721;
+}
+#coursePreview,
+.course-photo:after {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  object-position: 50% 65%;
+}
+.course-photo:after {
+  content: "";
+  background:
+    linear-gradient(100deg, #050e24ed, #051438ba 16%, transparent 40%),
+    linear-gradient(0deg, #00091c9e, transparent 26%);
+}
+.route-caption, .course-best, .course-stamp, #routeMap {
+  position: absolute;
+  z-index: 1;
+}
+.route-caption {
+  font: italic 800 1.86em/1.12 "Noto Sans TC",sans-serif;
+  top: 7%;
+  left: 4%;
+  letter-spacing: 0.08em;
+}
+.route-caption small {
+  margin-top: 0.48em;
+  display: block;
+  font: 0.52em/1 race,"Noto Sans TC";
+  color: #a9e5ff;
+  letter-spacing: 0.035em;
+}
+#routeMap {
+  height: 72%;
+  top: 28%;
+  left: 2%;
+  filter: drop-shadow(0 0 6px #1885c580);
+}
+.course-best {
+  top: 7%;
+  right: 0;
+  font-size: 0.96em;
+  background: linear-gradient(105deg, transparent, #04112ae6 32%);
+  padding: 0.35em 1.4em 0.45em 3em;
+  color: #b4dfff;
+  text-align: right;
+}
+.course-best b {
+  display: block;
+  font: 1.26em tech;
+  color: #fff5b2;
+}
+.course-stamp {
+  bottom: 6%;
+  right: 3%;
+  padding: 0.3em 1.1em;
+  font-size: 1.16em;
+  transform: skew(-10deg);
+  background: linear-gradient(95deg, #014495cf, #060e24ed);
+  border-left: 0.24em solid #ffde4a;
+}
+.conditions,
+.course-apply {
+  display: flex;
+  gap: 4%;
+  padding: 0.64em 3.6% 1.1em;
+}
+.conditions [role=group] {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.43em 0.7em;
+}
+.conditions b {
+  grid-column: 1/-1;
+  font-style: italic;
+  letter-spacing: 0.12em;
+}
+.conditions i {
+  font: 0.94em race;
+  letter-spacing: 0.06em;
+  margin-left: 0.3em;
+  color: #add7ff;
+}
+.conditions button {
+  min-height: 2.85em;
+  font-size: 1.33em;
+  white-space: nowrap;
+  gap: 0.45em;
+  transform: skew(-9deg);
+  background: linear-gradient(#385985, #1b3458 48%, #0a162b 50%, #172b4d);
+  color: #dfedff;
+  border: 2px solid #8eabc9;
+  box-shadow: 0 0.17em #030a19;
+}
+.conditions small {
+  font: 0.78em race;
+  opacity: 0.86;
+}
+.conditions button[aria-pressed=true] {
+  color: #2d1503;
+  border-color: #fff6ae;
+  background: linear-gradient(#fff4aa, #ffda42 48%, #ffa516 51%, #ffce40);
+  box-shadow: 0 0 0 2px #e78d18, 0 0 0.72em #ff8e00a6;
+}
+.conditions button:hover { filter: brightness(1.18); }
+.course-select button:focus-visible {
+  outline: 2px solid #eafaff;
+  outline-offset: 4px;
+}
+.course-apply {
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(100deg, #dfebfb, #9dbad9);
+  color: #101d32;
+  padding-block: 0.65em;
+}
+#applyCourse {
+  width: 24%;
+  margin: 0;
+  padding: 0;
+  font-size: 1.18em;
+  height: 2.45em;
+  justify-content: center;
+  color: #fff7e3;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #home #course { height: 2.52em; }
+  .course-photo { height: 37vh; }
+  .conditions { padding-block: 0.34em 0.74em; }
+  .conditions button { min-height: 2.5em; }
+  .course-apply { padding-block: 0.45em; }
+  .course-select h2 { padding-block: 0.22em; }
+  .course-select .close { top: 0.43em; }
+  .route-caption { font-size: 1.5em; }
+  #routeMap { height: 63%; top: 37%; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #home #summit { font-size: min(3.8vw, 2vh); }
+  #home #course {
+    width: 84%;
+    left: 8%;
+    top: 53%;
+    height: 5.4vh;
+    font-size: min(3.6vw, 2vh);
+  }
+  .course-select {
+    font-size: clamp(13px, min(3.5vw, 2.15vh), 20px);
+    width: 94vw;
+  }
+  .course-select h2 {
+    font-size: 1.34em;
+  }
+  .course-select h2 small { margin-left: 2.75em; font-size: 0.82em; }
+  .course-photo { height: 34vh; }
+  .route-caption { font-size: 1.5em; }
+  #routeMap { height: 53%; left: 2%; top: 37%; }
+  .course-best { font-size: 0.87em; }
+  .conditions { flex-direction: column; gap: 0.8em; padding-inline: 5%; }
+  .conditions button { font-size: 1.21em; }
+  .course-apply { padding: 0.74em 5%; }
+  #applyCourse { flex: 0 0 28%; font-size: 1.08em; }
+}

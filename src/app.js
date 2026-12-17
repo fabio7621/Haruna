@@ -12,6 +12,7 @@ import {
   driverName,
   splitDelta,
 } from "./arcade.js";
+import { courseKey, routeMap } from "./course.js";
 import { createEngine } from "./engine.js";
 import { createSkid } from "./skid.js";
 import { deck, cue } from "./music.js";
@@ -40,8 +41,10 @@ const icons = {
   mute: "M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6",
   gear: "M10 2h4l.7 2.5 2 .9L19 4.2 21.8 7l-1.2 2.3.9 2L23 12v2l-2.2 1-.9 2 .8 2-2.7 2.5-2.6-1-1.4.5-.5 1.5h-4L9 20.4l-2-.9-2.1.9L2.2 18l1.2-2.6L2.5 13 1 12.5v-3L3.3 9l.8-1.6L3 5.5 6 3.2l2 1.2 1.5-.5z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
   full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  rain: "M7 15a4 4 0 1 1 .2-8 6 6 0 0 1 11.4 1A3.5 3.5 0 0 1 18 15M9 13l-3 7m8-7-3 7m8-3-2 4",
+  descent: "M3 5l17 12m-9 0h9V8M3 13v7h10Z",
+  climb: "M3 17 20 5m-9 0h9v9M11 20h10v-7Z",
   moon: "M20.8 13.3A9 9 0 0 1 10.7 3.2 9 9 0 1 0 20.8 13.3Z",
-  route: "M3 21 8 3m8 0 5 18M12 4v2m0 4v3m0 4v4",
   flag: "M4 22V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0M4 8.5q4-2 8 0t8 0M9 2.3v10.9M15 4v10.8",
   double: "m5 6 6 6-6 6m8-12 6 6-6 6",
   right: "m9 5 7 7-7 7",
@@ -64,6 +67,8 @@ document
   .forEach((b) => (b.innerHTML = icon(b.dataset.i)));
 let opts = {
   ae86: true,
+  uphill: false,
+  rain: false,
   music: true,
   sound: true,
   battle: false,
@@ -88,9 +93,10 @@ const save = () => {
     localStorage.setItem("touge-v1", JSON.stringify(opts));
   } catch {}
 };
-const record = () =>
-  (opts.ae86 ? "ae86-" : "") +
-  [+opts.battle, +opts.assist, +opts.manual].join("");
+const record = () => courseKey(opts);
+const direction = (course) => course.uphill ? "上坡" : "下坡";
+const conditions = (course) =>
+  direction(course) + "・" + (course.rain ? "雨" : "晴") + "・夜";
 const fmt = (t) =>
   t == null
     ? "--'--\"---"
@@ -120,6 +126,8 @@ let turbo,
   mix,
   engine,
   skid,
+  rainNoise,
+  sprayNoise,
   wind;
 function initAudio() {
   if (!opts.sound || !window.AudioContext) return;
@@ -157,6 +165,8 @@ function initAudio() {
   engine = createEngine(audio, mix, buf);
   skid = createSkid(audio, mix, buf);
   wind = noise(390, 0.8);
+  rainNoise = noise(3500, 0.65);
+  sprayNoise = noise(1050, 1.1);
 }
 function ping(freq = 600, t = 0.11) {
   if (!audio || !opts.sound) return;
@@ -188,6 +198,12 @@ function volume() {
   );
   engine(run && opts.sound ? p : null, run ? control().gas : 0, n);
   wind.gain.setTargetAtTime(run ? p.v * 0.007 : 0, n, 0.07);
+  const wet = run && p.rain && opts.sound;
+  rainNoise.gain.setTargetAtTime(wet ? 0.085 : 0, n, 0.045);
+  sprayNoise.gain.setTargetAtTime(
+    wet ? Math.min(p.v / 36, 1) * (0.37 + Math.abs(p.slip) * 0.42) : 0,
+    n, 0.065,
+  );
   skid(state === "race" && opts.sound ? p : null, n);
 }
 function previewUI() {
@@ -256,6 +272,15 @@ function reaction(event) {
   hideQuipAt = elapsed + 1.25;
 }
 function refresh() {
+  const label = direction(opts);
+  $("summit").textContent = label;
+  $("courseName").textContent = document.querySelector(".boot-course").textContent =
+    "HARUNA " + (opts.uphill ? "HILL CLIMB" : "DOWNHILL");
+  $("routeLabel").innerHTML = icon(opts.uphill ? "climb" : "descent") + label;
+  $("skyLabel").innerHTML = icon(opts.rain ? "rain" : "moon") + (opts.rain ? "雨夜" : "晴夜");
+  $("home").classList.toggle("rainy", opts.rain);
+  $("introCourse").textContent = "榛名山・" + conditions(opts);
+  $("routeHud").textContent = label + (opts.rain ? " 雨" : " 晴");
   setDriver(document.body, opts.name, opts.avatar);
   $("raceType").textContent = opts.battle ? "雙車追走" : "計時挑戰";
   musicIcon();
@@ -446,6 +471,71 @@ $("profile").onclick = () => {
   updatePreview();
   choices.children[avatar].focus({ preventScroll: true });
 };
+$("course").onclick = async () => {
+  const draft = { ...opts };
+  modal("賽道選擇", "COURSE SELECT", $("courseSelect").innerHTML);
+  panel.className = "course-select";
+  const canvas = $("coursePreview");
+  const choices = panel.querySelectorAll(".conditions button");
+  const option = b => ("rain" in b.dataset ? "rain" : "uphill");
+  panel.querySelectorAll("[data-i]").forEach((el) => el.innerHTML = icon(el.dataset.i));
+  let model, ready = false;
+  function show() {
+    for (const b of choices) {
+      const key = option(b);
+      b.setAttribute("aria-pressed", Number(b.dataset[key]) === +draft[key]);
+    }
+    $("courseBest").textContent = fmt(opts.bests[courseKey(draft)]);
+    $("condition").textContent = conditions(draft);
+    $("courseAdvice").textContent = draft.rain
+      ? "濕地抓地力降低，提早煞車，出彎時漸進補油。"
+      : draft.uphill
+        ? "上坡加速較慢，連續髮夾彎在第 2 區段。"
+        : "下坡車速容易攀升，連續髮夾彎在第 3 區段。";
+    routeMap($("routeMap"), draft);
+    if (ready) {
+      const car = initial(draft.ae86, draft);
+      car.s = draft.uphill ? 174 : 199;
+      car.v = 25;
+      draw.select(model, false, draft);
+      draw(car, 0, false, 0);
+      canvas.width = $("game").width;
+      canvas.height = $("game").height;
+      canvas.getContext("2d").drawImage($("game"), 0, 0);
+    }
+  }
+  for (const b of choices) {
+    b.onclick = () => {
+      initAudio();
+      ping(680);
+      const key = option(b);
+      draft[key] = b.dataset[key] === "1";
+      show();
+    };
+  }
+  $("applyCourse").onclick = () => {
+    initAudio();
+    opts.uphill = draft.uphill;
+    opts.rain = draft.rain;
+    refresh();
+    panel.close();
+    ping(880);
+    $("start").focus({ preventScroll: true });
+  };
+  show();
+  panel.querySelector('[data-uphill][aria-pressed="true"]').focus();
+  try {
+    if (draft.ae86) model = await loadTrueno();
+    await $("sky").decode();
+    if (!panel.open || !canvas.isConnected) return;
+    draw ??= createScene($("game"), reduceMotion);
+    ready = true;
+    show();
+  } catch (error) {
+    console.error("Course preview unavailable", error);
+    canvas.hidden = true;
+  }
+};
 function settings() {
   let options = [
     ["變速箱", "manual", opts.manual ? "手排 MT" : "自排 AT"],
@@ -457,7 +547,7 @@ function settings() {
   modal(
     "遊戲設定",
     "SETTINGS",
-    `<p>點選各項即可切換。最佳成績依車輛、賽制、變速箱與轉向輔助分開儲存。</p>
+    `<p>點選各項即可切換。最佳成績依路線、天候、車輛、賽制、變速箱與轉向輔助分開儲存。</p>
     <button id="padSetup" class="option split">手把設定<span id="padStatus"></span></button>`,
     options.map(([n, k, v]) => [
       n + "<span>‹　" + v + "　›</span>",
@@ -555,6 +645,7 @@ function help() {
     row("Xbox ／ PS 手把", "遊戲設定 → 手把設定") +
       row("編輯玩家字卡", "主畫面按 P") +
       row("賽中音樂開關", "M") +
+      row("路線與天候", "主畫面按 R") +
       row("主畫面選車", "V　AE86 / EVO VI") +
       row("切換變速箱", "T　自排 / 手排") +
       row("油門 ／ 煞車", "↑ ↓　W S") +
@@ -619,7 +710,7 @@ async function start() {
       .decode()
       .catch(() => {});
     draw ??= createScene($("game"), reduceMotion);
-    draw.select(carModel, opts.battle);
+    draw.select(carModel, opts.battle, opts);
   } catch (e) {
     console.error(e);
     home();
@@ -634,7 +725,7 @@ async function start() {
   $("home").hidden = true;
   $("hud").hidden = false;
   state = "ready";
-  p = initial(opts.ae86);
+  p = initial(opts.ae86, opts);
   p.view = opts.view;
   elapsed = 0;
   left = 76;
@@ -736,6 +827,7 @@ function showResult(reason, best) {
       : "對手先抵達";
   let html =
     '<div class="finisher"><span class="portrait"></span><b data-name></b><small>Lv. <i data-level></i></small></div>' +
+    row("榛名山", conditions(p)) +
     row("總時間", fmt(elapsed)) +
     row("最高速度", Math.round(p.max * 3.6) + " km/h") +
     row("甩尾距離", Math.floor(p.dist) + " m") +
@@ -797,6 +889,7 @@ function moveFocus(step) {
   const items = panel.open
     ? [...panel.querySelectorAll("button:not(.close):not(:disabled)")]
     : [
+        $("course"),
         $(opts.battle ? "mode" : "timeAttack"),
         $("start"),
         $(opts.manual ? "manual" : "auto"),
@@ -871,6 +964,11 @@ window.addEventListener(
   true,
 );
 window.addEventListener("keydown", (e) => {
+  if (panel.open && panel.classList.contains("course-select") && e.key.startsWith("Arrow")) {
+    e.preventDefault();
+    moveFocus(e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1);
+    return;
+  }
   if (panel.open || !$("boot").hidden) return;
   let k = e.code;
   if (state === "home") {
@@ -878,6 +976,7 @@ window.addEventListener("keydown", (e) => {
       e.preventDefault();
       moveFocus(k === "ArrowUp" ? -1 : 1);
     }
+    if (k === "KeyR" && !e.repeat) $("course").click();
     if (k === "KeyP" && !e.repeat) $("profile").click();
     if (k === "KeyV" && !e.repeat) $("vehicle").click();
     if (k === "KeyT" && !e.repeat) selectTransmission(!opts.manual);
@@ -953,9 +1052,9 @@ for (let b of document.querySelectorAll("[data-key]")) {
 }
 function map() {
   const c = $("map").getContext("2d"),
-    q = at(p.s);
+    q = at(p.s, p);
   const proj = (s, w = 0) => {
-    let r = at(s),
+    let r = at(s, p),
       x = r.x - q.x + Math.cos(r.a) * w,
       z = r.z - q.z + Math.sin(r.a) * w;
     return [
@@ -1062,8 +1161,8 @@ function update(dt) {
     ? "DRIFT  " + Math.round(Math.abs(p.slip) * 57.3) + "°"
     : "DRIFT";
   $("drift").classList.toggle("active", drifting);
-  let t = nextTurn(p.s),
-    show = t && t[0] - p.s < 140;
+  let t = nextTurn(p.s, p),
+    show = t && t[0] - p.s < (p.rain ? 170 : 140);
   turnSign(show && !value && state === "race" ? t : null, p);
   msg -= dt;
   if (msg <= 0) $("notice").textContent = "";

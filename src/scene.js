@@ -1,6 +1,8 @@
 import { trueno } from "./trueno.js";
 import * as T from "three";
-import { at, point, ends, clamp } from "./model.js";
+import { rainfall, wetSurface } from "./rain.js";
+import { createSparks } from "./sparks.js";
+import { at, point, ends, length } from "./model.js";
 import { evolution } from "./evo.js";
 import { texture, glowTex } from "./car.js";
 let seed = 8123;
@@ -100,9 +102,37 @@ export function createScene(canvas, reduceMotion) {
   bg.wrapS = T.RepeatWrapping;
   scene.background = bg;
   const halo = glowTex();
-  let evo, opponent, player, ae86;
+  const sparks = createSparks(scene);
+  let evo, opponent, player, ae86, rain;
+  const wet = { value: 0 }, brakeGlow = { value: 1 };
+  const gates = [];
+  const clouds = texture(1536, 512, (c, w, h) => {
+    if (bg.image.naturalWidth) c.drawImage(bg.image, 0, 0, w, h);
+    const sky = c.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#07122ce8");
+    sky.addColorStop(0.42, "#354d60b8");
+    sky.addColorStop(0.5, "#617581cd");
+    sky.addColorStop(0.58, "#445d6abb");
+    sky.addColorStop(1, "#132644");
+    c.fillStyle = sky;
+    c.fillRect(0, 0, w, h);
+  });
+  clouds.wrapS = T.RepeatWrapping;
   // Build only the cars participating in this race. Reuse them when restarting.
-  function select(model, battle) {
+  function select(model, battle, course) {
+    wet.value = course.rain ? 1 : 0;
+    // Light rain mist at the treeline, with less than 2% haze at 10 m.
+    scene.fog.color.set(course.rain ? 0x455b69 : 0x243d6a);
+    scene.fog.density = course.rain ? 0.014 : 0.0078;
+    scene.background = course.rain ? clouds : bg;
+    sun.intensity = course.rain ? 1.35 : 1.91;
+    if (course.rain && !rain) rain = rainfall(scene);
+    gates.forEach((gate, i) => {
+      const r = at(ends[i], course);
+      gate.position.set(r.x, r.y, r.z);
+      gate.rotation.set(-r.slope, -r.a, 0, "YXZ");
+    });
+    lastS = Infinity;
     if (model && !ae86) {
       ae86 = trueno(model, halo, bg);
       scene.add(ae86);
@@ -120,14 +150,17 @@ export function createScene(canvas, reduceMotion) {
   }
   let lamp = vec(),
     heading = vec();
-  function material(map, cut = false) {
+  function material(map, cut = false, asphalt = false) {
     const m = new T.MeshBasicMaterial({
       map,
       side: T.DoubleSide,
       vertexColors: true,
       alphaTest: cut ? 0.36 : 0,
     });
+    m.customProgramCacheKey = () => asphalt ? "road" : "scenery";
     m.onBeforeCompile = (shader) => {
+      shader.uniforms.wet = wet;
+      shader.uniforms.brakeGlow = brakeGlow;
       shader.uniforms.lamp = { value: lamp };
       shader.uniforms.forwardDir = { value: heading };
       shader.vertexShader =
@@ -137,23 +170,25 @@ export function createScene(canvas, reduceMotion) {
           "#include <begin_vertex>\nworld=position;",
         );
       shader.fragmentShader =
-        "uniform vec3 lamp,forwardDir;varying vec3 world;\n" +
+        "uniform float wet,brakeGlow; uniform vec3 lamp,forwardDir;varying vec3 world;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
  vec3 rel=world-lamp;
- float dist=dot(rel,forwardDir);
+ float dist=dot(rel.xz,forwardDir.xz);
  float side=abs(dot(rel,vec3(-forwardDir.z,0.,forwardDir.x)));
  float spread=1.65+max(0.,dist)*.236;
- float beam=smoothstep(0.1,3.,dist)*(1.-smoothstep(9.,77.,dist))*(1.-smoothstep(.18,1.45,side/spread))*(1.-smoothstep(0.,5.,rel.y));
+ float beam=smoothstep(0.1,3.,dist)*(1.-smoothstep(9.,77.-wet*18.,dist))*(1.-smoothstep(.18,1.45,side/spread))*(1.-smoothstep(0.,5.,rel.y+dist*forwardDir.y));
  diffuseColor.rgb*=1.+beam*vec3(5.1,4.6,3.68);
+ ${asphalt ? wetSurface : ""}
  `,
         );
     };
     return m;
   }
+  const asphalt = pavement();
   const mats = [
-    material(pavement()),
+    material(asphalt, false, true),
     material(null),
     material(cedar(), true),
     material(pavement(true)),
@@ -165,9 +200,14 @@ export function createScene(canvas, reduceMotion) {
       depthWrite: false,
       side: T.DoubleSide,
     }),
+    material(asphalt),
   ];
   const chunks = [];
-  for (let base = -24; base < 5310; base += 96) {
+  // Generate the uphill run-out last to preserve the seeded scenery.
+  const bases = [];
+  for (let base = -24; base < length + 110; base += 96) bases.push(base);
+  bases.push(-120);
+  for (const base of bases) {
     let arrays = mats.map(() => ({ p: [], uv: [], col: [], idx: [] }));
     const col = new T.Color();
     function quad(mi, a, b, c, d, color, uv = [0, 0, 1, 1], brightness = 1) {
@@ -225,7 +265,7 @@ export function createScene(canvas, reduceMotion) {
       for (let side of [left, right]) {
         let m = side;
         strip(m * 5.08, m * 5.23, 0.013, 0.013, 0xbdc9db);
-        strip(m * 5.58, m * 6.27, 0.04, 0.04, 0x525e78, 0, 6);
+        strip(m * 5.58, m * 6.27, 0.04, 0.04, 0x525e78, 5, 6);
         strip(m * 5.58, m * 5.58, 0, 0.065, 0x29324b);
         strip(m * 5.94, m * 5.94, 0.43, 0.71, 0x5e759b);
         strip(m * 5.922, m * 5.922, 0.51, 0.557, 0x34405e);
@@ -248,13 +288,13 @@ export function createScene(canvas, reduceMotion) {
             [0, s / 5, 1, (s + 2) / 5],
             intensity,
           );
-          strip(-7.7, -21, high - 0.6, 9, 0x0b182d, 0, 8);
-        } else strip(6.23, 14, 0.02, -7, 0x0b192e, 0, 6);
+          strip(-7.7, -21, high - 0.6, 9, 0x0b182d, 5, 8);
+        } else strip(6.23, 14, 0.02, -7, 0x0b192e, 5, 6);
         if (s % 4 === 0) {
           let treeH = 10 + random() * 14,
             ww = treeH * (0.25 + random() * 0.16),
-            yy = m === -1 ? 1 : -7 - 11 * Math.cos(s * 0.014) - 5 * random();
-          let w = m * (9 + random() * 6),
+            yy = m === -1 ? 1 : Math.min(-7, -7 - 11 * Math.cos(s * 0.014) - 5 * random());
+          let w = m * Math.max(6.45 + ww, 9 + random() * 6),
             d = s + random() * 2;
           const center = point(d, w, yy),
             theta = random() * Math.PI;
@@ -275,17 +315,20 @@ export function createScene(canvas, reduceMotion) {
         }
         if (k * m < -0.006 && s % 10 === 0) {
           face(s, m * 5.81, 1.55, 1.12, 0.87, 0x161820);
-          face(s - 0.018, m * 5.81, 1.55, 1.06, 0.8, 0xff9e16);
-          for (let j of [-1, 1]) {
-            const pt = (x, y) => point(s - 0.034, m * (5.81 + x), 1.55 + y * j);
-            quad(
-              1,
-              pt(-0.39, 0),
-              pt(-0.06, 0),
-              pt(0.34, 0.41),
-              pt(-0.01, 0.41),
-              0x130f17,
-            );
+          // Both sides of each sign point towards the inside of the bend.
+          for (const offset of [-1, 1]) {
+            face(s + offset * 0.018, m * 5.81, 1.55, 1.06, 0.8, 0xff9e16);
+            for (let j of [-1, 1]) {
+              const pt = (x, y) => point(s + offset * 0.034, m * (5.81 + x), 1.55 + y * j);
+              quad(
+                1,
+                pt(-0.39, 0),
+                pt(-0.06, 0),
+                pt(0.34, 0.41),
+                pt(-0.01, 0.41),
+                0x130f17,
+              );
+            }
           }
           face(s, 5.87 * m, 1, 0.064, 0.7, 0xafbad1);
         }
@@ -336,10 +379,9 @@ export function createScene(canvas, reduceMotion) {
     scene.add(group);
     chunks.push({ base, group });
   }
-  for (let [i, s] of ends.entries()) {
+  for (const i of ends.keys()) {
     let group = new T.Group();
-    group.position.set(...point(s));
-    group.rotation.y = -at(s).a;
+    gates.push(group);
     function box(x, y, z, w, h, l, c) {
       let b = new T.Mesh(
         new T.BoxGeometry(w, h, l),
@@ -383,8 +425,6 @@ export function createScene(canvas, reduceMotion) {
           0.5,
           (j + k) % 2 ? 0xf4f6ff : 0x161724,
         );
-    group.rotation.order = "YXZ";
-    group.rotation.x = -at(s).slope;
     scene.add(group);
   }
   const particles = Array.from({ length: 42 }, () => {
@@ -421,6 +461,15 @@ export function createScene(canvas, reduceMotion) {
     trail = 0,
     previous,
     lastS = 0;
+  function spray(car, trueno, rain) {
+    for (const side of [-1, 1]) {
+      const particle = particles[index++ % particles.length];
+      particle.life = rain ? 0.58 : 0.95;
+      particle.sprite.position.copy(
+        car.localToWorld(vec((trueno ? 0.76 : 0.81) * side, 0.23, trueno ? 1.43 : 1.58)),
+      );
+    }
+  }
   function resize() {
     let ratio = innerWidth / innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75, 1900 / innerWidth));
@@ -439,9 +488,9 @@ export function createScene(canvas, reduceMotion) {
       cam.updateProjectionMatrix();
     }
     let { s, w, dir, slip } = p,
-      r = at(s),
+      r = at(s, p),
       a = r.a + dir + slip;
-    player.position.set(...point(s, w));
+    player.position.set(...point(s, w, 0, p));
     // Pitch along the road before yawing the chassis into a slide.
     player.rotation.set(-Math.atan(r.slope), -r.a, 0, "YXZ");
     player.rotateY(-dir - slip);
@@ -449,7 +498,7 @@ export function createScene(canvas, reduceMotion) {
     player.visible = intro != null || view !== 2;
     if (opponent) opponent.visible = battle && Math.abs(p.op - s) < 200;
     if (opponent?.visible) {
-      opponent.position.set(...point(p.op, p.ow));
+      opponent.position.set(...point(p.op, p.ow, 0, p));
       opponent.update(
         p.rivalBraking,
         0,
@@ -459,16 +508,21 @@ export function createScene(canvas, reduceMotion) {
         dt,
       );
       opponent.rotation.set(
-        -at(p.op).slope,
-        -at(p.op).a - p.rivalYaw,
+        -at(p.op, p).slope,
+        -at(p.op, p).a - p.rivalYaw,
         0,
         "YXZ",
       );
     }
     lamp.copy(player.position);
-    heading.set(Math.sin(a), 0, -Math.cos(a));
-    for (let { group, base } of chunks)
-      group.visible = base < s + 285 && base + 96 > s - 27;
+    heading.set(Math.sin(a), r.slope, -Math.cos(a));
+    brakeGlow.value = p.braking ? 2.3 : 1;
+    const station = p.uphill ? length - s : s;
+    for (const { group, base } of chunks) {
+      group.visible = p.uphill
+        ? base < station + 27 && base + 96 > station - 285
+        : base < station + 285 && base + 96 > station - 27;
+    }
     let h = [2.04, 3.2, 1.1][view],
       d =
         [p.ae86 ? 5.72 : 6.15, 8.62, -2.19][view] +
@@ -480,7 +534,7 @@ export function createScene(canvas, reduceMotion) {
     let lead = cam.aspect < 0.8 ? 0.24 : 0.43;
     let target =
       r.a +
-      (at(s + 16).a - r.a) * lead +
+      (at(s + 16, p).a - r.a) * lead +
       dir * 0.72 +
       slip * (view === 2 ? 0.44 : 0.12);
     cam.rotation.set(
@@ -490,13 +544,11 @@ export function createScene(canvas, reduceMotion) {
       "YXZ",
     );
     if (intro != null) {
-      // The start grid faces -Z. Slide along the outside of the player's lane.
+      // Use the grid's local axes for both starting directions.
       const distance = Math.max(3.45, 3.6 / cam.aspect);
-      cam.position
-        .copy(player.position)
-        .add(vec(-2.9 + intro, 1.12 - intro * 0.32, -distance));
-      cam.lookAt(player.position.clone().add(vec(0, 0.44, -0.45)));
-      target = Math.PI + cam.rotation.y;
+      cam.position.set(...point(distance, w - 2.9 + intro, 1.12 - intro * 0.32, p));
+      cam.lookAt(...point(0.45, w, 0.44, p));
+      target = r.a + Math.PI;
     }
     if (!reduceMotion.matches) {
       if (p.hit > 0.2)
@@ -505,13 +557,14 @@ export function createScene(canvas, reduceMotion) {
         cam.position.y += Math.sin((0.24 - p.bump) * 85) * p.bump * 0.18;
     }
     let vf = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom;
-    bg.repeat.set(
+    const sky = scene.background;
+    sky.repeat.set(
       Math.atan(vf * cam.aspect) * 0.628,
       Math.min(0.89, vf * 1.32),
     );
-    bg.offset.set(
-      0.63 + target / Math.PI - bg.repeat.x * 0.64,
-      Math.max(0.005, 0.515 - bg.repeat.y * (0.5 - cam.rotation.x / (2 * vf))),
+    sky.offset.set(
+      0.63 + target / Math.PI - sky.repeat.x * 0.64,
+      Math.max(0.005, 0.515 - sky.repeat.y * (0.5 - cam.rotation.x / (2 * vf))),
     );
     if (s < lastS) {
       rubber.fill(0);
@@ -520,7 +573,7 @@ export function createScene(canvas, reduceMotion) {
       particles.forEach((o) => (o.life = 0));
     }
     lastS = s;
-    if (Math.abs(slip) > 0.115 && p.v > 8) {
+    if (!p.rain && Math.abs(slip) > 0.115 && p.v > 8) {
       let tires = [-0.87, -0.65, 0.65, 0.87].map((x) =>
         player.localToWorld(
           vec(p.ae86 ? x * 0.89 : x, 0, p.ae86 ? 1.14 : 1.29),
@@ -550,28 +603,24 @@ export function createScene(canvas, reduceMotion) {
       previous = tires;
     } else previous = null;
     timer += dt;
-    if (timer > 0.028 && Math.abs(slip) > 0.135 && p.v > 10 && view !== 2) {
+    if (rain) rain(dt, heading, p.v, !p.rain || reduceMotion.matches);
+    if (timer > 0.028 && !reduceMotion.matches) {
       timer = 0;
-      for (let side of [-1, 1]) {
-        let particle = particles[index++ % particles.length];
-        particle.life = 0.95;
-        particle.sprite.position.copy(
-          player.localToWorld(
-            vec((p.ae86 ? 0.685 : 0.81) * side, 0.26, p.ae86 ? 1.43 : 1.58),
-          ),
-        );
-      }
+      if (p.v > 10 && view !== 2 && (p.rain || Math.abs(slip) > 0.135))
+        spray(player, p.ae86, p.rain);
+      if (p.rain && opponent?.visible && p.ov > 10) spray(opponent, false, true);
     }
     for (let item of particles) {
       let obj = item.sprite;
       item.life -= dt * 1.23;
-      obj.visible = item.life > 0 && view !== 2;
+      obj.visible = item.life > 0 && (p.rain || view !== 2);
       if (obj.visible) {
-        obj.position.y += dt * 0.65;
+        obj.position.y += dt * (p.rain ? 1.05 : 0.65);
         obj.scale.setScalar(0.55 + (1 - item.life) * 3.6);
-        obj.material.opacity = item.life * 0.52;
+        obj.material.opacity = item.life * (p.rain ? 0.78 : 0.52);
       }
     }
+    sparks(p, cam, reduceMotion.matches);
     renderer.render(scene, cam);
   }
 }

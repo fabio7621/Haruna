@@ -166,9 +166,10 @@ export function turnSign(t, p) {
   hint.hidden = !t;
   if (!t) return;
   const [s, , angle] = t,
-    speed = limit(t),
+    speed = limit(t, p),
     tight = Math.abs(angle) > 130;
-  if (hint.dataset.curve !== String(s)) {
+  const curve = s + "/" + speed;
+  if (hint.dataset.curve !== curve) {
     const grade = turnGrade(speed);
     hint.dataset.grade = grade;
     $("arrow").setAttribute(
@@ -182,7 +183,7 @@ export function turnSign(t, p) {
     $("turnName").textContent =
       (angle > 0 ? "右" : "左") + (tight ? "髮夾彎" : "彎");
     $("turnLimit").textContent = speed;
-    hint.dataset.curve = s;
+    hint.dataset.curve = curve;
   }
   hint.classList.toggle("fast", p.v * 3.6 > speed + 8);
   const status = p.s < s ? Math.ceil(s - p.s) + " m" : "彎中";
