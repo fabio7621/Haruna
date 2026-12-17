@@ -313,12 +313,8 @@ tick(bump, coast, 1 / 120, true, false, true);
 assert.ok(bump.contact && bump.s - bump.op >= 4.39);
 console.log("Rival passes, contact, dialogue timing and lead changes OK");
 
-import { bindSteering, guardGameGestures, phoneControls, throttle } from "./steering.js";
+import { bindSteering, guardGameGestures, throttle } from "./steering.js";
 {
-  assert.ok(phoneControls({ width: 390, height: 844 }, true));
-  assert.ok(phoneControls({ width: 844, height: 390 }, true));
-  assert.ok(!phoneControls({ width: 600, height: 960 }, true));
-  assert.ok(!phoneControls({ width: 390, height: 844 }, false));
   assert.equal(throttle(0, 0, false, true), 1);
   assert.equal(throttle(1, 0.2, false, true), 0);
   assert.equal(throttle(0, 0, true, true), 0);

@@ -1,9 +1,3 @@
-// Use the screen, not the window: a narrow desktop or split-screen tablet
-// can show the pedals without opting into phone-only driving aids.
-export function phoneControls(screen, coarsePointer) {
-  return coarsePointer && Math.min(screen.width, screen.height) < 600;
-}
-
 export function throttle(gas, brake, hand, automatic) {
   return automatic ? (brake || hand ? 0 : 1) : gas;
 }

@@ -1,5 +1,5 @@
 import { drivers, columns, createReactions } from "./reactions.js";
-import { bindSteering, guardGameGestures, phoneControls, throttle } from "./steering.js";
+import { bindSteering, guardGameGestures, throttle } from "./steering.js";
 import { createController } from "./gamepad.js";
 import { loadTrueno } from "./trueno.js";
 import {
@@ -97,7 +97,7 @@ const save = () => {
 const autoGas = $("autoGas");
 const coarsePointer = matchMedia("(pointer: coarse)");
 function syncAutoGas() {
-  autoGas.hidden = !phoneControls(window.screen, coarsePointer.matches);
+  autoGas.hidden = !coarsePointer.matches;
   autoGas.setAttribute("aria-checked", opts.autoGas);
   autoGas.querySelector("span").textContent = opts.autoGas ? "ON" : "OFF";
 }
@@ -108,7 +108,6 @@ autoGas.onclick = () => {
   ping();
 };
 coarsePointer.addEventListener("change", syncAutoGas);
-window.addEventListener("resize", syncAutoGas);
 syncAutoGas();
 const record = () => courseKey(opts);
 const direction = (course) => course.uphill ? "上坡" : "下坡";
