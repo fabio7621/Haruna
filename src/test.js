@@ -1,34 +1,130 @@
 import assert from "node:assert/strict";
-import { at, ends, initial, length, limit, nextTurn, point, powerFactor, tick, turns } from "./model.js";
+import { at, exitBoostDuration, initial, limit, nextTurn, point, powerFactor, tick, trackFor } from "./model.js";
 import { blurStrength, cameraMotion } from "./speed.js";
-import { courseKey } from "./course.js";
+import { courseKey, routeMap } from "./course.js";
 
+const haruna = trackFor({}), iroha = trackFor({ track: "iroha" });
+assert.equal(haruna.id, "haruna");
+assert.deepEqual(haruna.ends, [1300, 2600, 3900, 5200]);
+assert.equal(haruna.startTime, 76);
+assert.equal(haruna.bonus, 65);
+assert.equal(iroha.id, "iroha");
+assert.deepEqual(iroha.ends, [1600, 3200, 4800, 6400]);
+assert.equal(iroha.startTime, 96);
+assert.equal(iroha.bonus, 84);
+assert.equal(iroha.turns.length, 28);
+for (const { id, length, ends, turns } of [haruna, iroha]) {
+  const dh = initial(false, { track: id }), hc = initial(false, { track: id, uphill: true });
+  assert.equal(trackFor(dh).id, id);
+  assert.equal(length, ends.at(-1));
+  // The preview must fit the entire route and reverse all five markers.
+  const markers = course => {
+    const dots = [];
+    const ctx = {
+      clearRect() {}, beginPath() {}, fill() {}, stroke() {}, strokeText() {}, fillText() {},
+      lineTo(x, y) { assert.ok(x > 0 && x < 540 && y > 0 && y < 540); },
+      arc(x, y) { dots.push([Math.round(x), Math.round(y)]); },
+    };
+    routeMap({ width: 540, height: 540, getContext: () => ctx }, course);
+    assert.equal(dots.length, ends.length + 1);
+    return dots;
+  };
+  assert.deepEqual(markers(dh), markers(hc).reverse());
+  for (let s = 0; s <= length; s += 25) {
+    const up = at(s, hc), down = at(length - s, dh);
+    assert.equal(up.slope, -down.slope);
+    assert.equal(up.k, -down.k);
+    assert.equal(up.a, down.a + Math.PI);
+    const opposite = point(length - s, -2, 0, dh);
+    point(s, 2, 0, hc).forEach((n, i) => assert.ok(Math.abs(n - opposite[i]) < 1e-9));
+  }
+  for (const [s, span, angle] of turns) {
+    assert.deepEqual(nextTurn(s, dh), [s, span, angle]);
+    assert.equal(Math.sign(at(s + span / 2, dh).k), Math.sign(angle));
+    const start = length - s - span;
+    const t = nextTurn(start, hc);
+    assert.deepEqual(t, [start, span, -angle]);
+    assert.ok(limit(t, { rain: true }) < limit(t));
+  }
+}
+// Changing the preview cannot change the geometry of an existing run.
+const harunaRun = initial(), preview = { track: "iroha" };
+const original = point(2700, 0, 0, harunaRun);
+assert.notDeepEqual(point(2700, 0, 0, preview), original);
+assert.deepEqual(point(2700, 0, 0, harunaRun), original);
+assert.ok(Math.abs(at(0, preview).y - at(iroha.length, preview).y - 440) < 1);
 const climb = { uphill: true };
-for (let s = 0; s <= length; s += 25) {
-  const up = at(s, climb), down = at(length - s);
-  assert.equal(up.slope, -down.slope);
-  assert.equal(up.k, -down.k);
-  assert.equal(up.a, down.a + Math.PI);
-  const opposite = point(length - s, -2);
-  point(s, 2, 0, climb).forEach((n, i) => assert.ok(Math.abs(n - opposite[i]) < 1e-9));
-}
-for (const [s, span, angle] of turns) {
-  const start = length - s - span;
-  const t = nextTurn(start, climb);
-  assert.deepEqual(t, [start, span, -angle]);
-  assert.ok(limit(t, { rain: true }) < limit(t));
-}
 const courses = [{}, climb, { rain: true }, { uphill: true, rain: true }];
 const old = { battle: false, manual: false, assist: true };
 assert.equal(courseKey(old), "010");
+assert.equal(courseKey({ ...old, battle: true }), "110");
 assert.equal(courseKey({ ...old, ae86: true }), "ae86-010");
-assert.equal(new Set(courses.map(c => courseKey({ ...old, ...c }))).size, 4);
+assert.equal(courseKey({ ...old, uphill: true, rain: true, ae86: true }), "hc-wet-ae86-010");
+const difficulties = ["easy", "normal", "hard"];
+const records = new Set(), difficultyRecords = new Set();
+for (const course of courses) {
+  for (const ae86 of [false, true]) for (const battle of [false, true]) {
+    const opts = { ...old, ...course, ae86, battle };
+    assert.equal(courseKey({ ...opts, track: "haruna" }), courseKey(opts));
+    for (const track of ["haruna", "iroha"]) {
+      const legacy = courseKey({ ...opts, track });
+      records.add(legacy);
+      for (const difficulty of [...difficulties, "invalid"]) {
+        const key = courseKey({ ...opts, track, difficulty });
+        if (!battle || difficulty === "normal" || difficulty === "invalid") assert.equal(key, legacy);
+        difficultyRecords.add(key);
+      }
+    }
+  }
+}
+assert.equal(records.size, 32);
+assert.equal(difficultyRecords.size, 64);
+console.log("Both tracks, turn directions and independent race records OK");
 
-function drive(p, frames, input) {
+function drive(p, frames, input, battle = false) {
   const controls = { axis: 0, hand: false, gas: 0, brake: 0, ...input };
-  for (let i = 0; i < frames; i++) tick(p, controls, 1 / 120);
+  for (let i = 0; i < frames; i++) {
+    tick(p, controls, 1 / 120, true, false, battle);
+    if (battle) checkClearance(p);
+  }
   return p;
 }
+assert.equal(initial().difficulty, "normal");
+assert.deepEqual(initial(false, { difficulty: "invalid" }), initial());
+assert.equal(initial(false, { difficulty: "constructor" }).difficulty, "normal");
+const duelOptions = { ...old, battle: true, difficulty: "easy" };
+const currentDuel = initial(false, duelOptions);
+duelOptions.difficulty = "hard";
+assert.equal(currentDuel.difficulty, "easy");
+assert.equal(courseKey(duelOptions), "hard-110");
+for (const ae86 of [false, true]) {
+  const solo = p => drive(p, 600, { gas: 1, axis: 0.02 });
+  const baseline = solo(initial(ae86));
+  for (const difficulty of difficulties)
+    assert.deepEqual(solo(initial(ae86, { difficulty })), { ...baseline, difficulty });
+}
+// Time the rival through a full sector, both leading and chasing, without contact.
+const parked = { axis: 0, hand: false, gas: 0, brake: 1 };
+for (const { id, ends: [first] } of [haruna, iroha]) {
+  for (const course of courses) for (const s of [0, first + 50]) {
+    const [easy, normal, hard] = difficulties.map(difficulty => {
+      const p = initial(false, { ...course, track: id, difficulty });
+      p.s = s;
+      let frames = 0;
+      while (p.op < first && frames < 180 * 120) {
+        tick(p, parked, 1 / 120, true, false, true);
+        assert.equal(p.contact, false);
+        frames++;
+      }
+      assert.equal(p.s, s);
+      assert.ok(p.op >= first, `${id} ${difficulty} rival failed to reach CP1`);
+      return frames / 120;
+    });
+    assert.ok(easy > normal + 1 && normal > hard + 1,
+      JSON.stringify({ id, course, s, easy, normal, hard }));
+  }
+}
+console.log("Rival difficulty, chase pace and unchanged time attack physics OK");
 for (const [kmh, factor] of [[30, 1.05], [80, 1.12], [120, 1.18], [160, 1.08]])
   assert.ok(Math.abs(powerFactor(kmh) - factor) < 1e-9);
 for (const [kmh, blur] of [[0, 0], [70, 0], [90, 0.15], [120, 0.35], [150, 0.6], [220, 0.6]])
@@ -47,30 +143,37 @@ for (const [kmh, blur] of [[0, 0], [70, 0], [90, 0.15], [120, 0.35], [150, 0.6],
   assert.deepEqual(motion(car, 0.1, true), { pull: 0, roll: 0, lag: 0, shake: 0 });
 }
 // Seed an aligned slide in the first bend, then straighten at its exit.
-function cornerExit(mode) {
+function cornerExit(mode, battle = false) {
   const p = { ...initial(), s: 182, v: 20, gear: 2, slip: 0.5, w: 0 };
-  drive(p, 22, { hand: true, axis: 1 });
+  drive(p, 22, { hand: true, axis: 1 }, battle);
   if (mode === "repeat") {
-    drive(p, 1, {});
-    drive(p, 1, { hand: true });
+    drive(p, 1, {}, battle);
+    drive(p, 1, { hand: true }, battle);
   }
-  if (mode === "held") drive(p, 90, { hand: true });
+  if (mode === "held") drive(p, 90, { hand: true }, battle);
   if (mode === "wall") {
     p.w = 4.54;
-    drive(p, 1, {});
+    drive(p, 1, {}, battle);
   }
   Object.assign(p, { s: 275, w: 0, v: 20, steer: 0, slip: 0, yaw: 0, dir: 0, hit: 0 });
-  return drive(p, 1, { gas: 1 });
+  return drive(p, 1, { gas: 1 }, battle);
 }
 for (const mode of ["repeat", "held", "wall"]) assert.equal(cornerExit(mode).boost, 0);
+assert.equal(exitBoostDuration, 0.4);
+for (const battle of [false, true]) {
+  const car = cornerExit("clean", battle);
+  assert.equal(car.boost, exitBoostDuration);
+  // From the same speed each step, all 48 ticks must deliver extra power.
+  for (let i = 0; i < 48; i++) {
+    const plain = structuredClone(car);
+    plain.boost = 0;
+    drive(plain, 1, { gas: 1 }, battle);
+    drive(car, 1, { gas: 1 }, battle);
+    assert.ok(car.v > plain.v);
+  }
+  assert.equal(car.boost, 0);
+}
 {
-  const car = cornerExit("clean");
-  assert.equal(car.boost, 1);
-  const plain = structuredClone(car);
-  plain.boost = 0;
-  drive(plain, 120, { gas: 1 });
-  drive(car, 120, { gas: 1 });
-  assert.ok(car.v > plain.v && car.boost === 0 && plain.boost === 0);
   for (const input of [{ brake: 1 }, { hand: true }, { gas: 0 }])
     assert.equal(drive(cornerExit("clean"), 1, input).boost, 0);
   const straight = { ...initial(), v: 22, gear: 2, slip: 0.5 };
@@ -105,9 +208,14 @@ assert.ok(drive(initial(false, climb), 120, { gas: 1 }).v <
   drive(initial(), 120, { gas: 1 }).v);
 
 for (const course of courses)
-  for (const ae86 of [false, true]) simulate(ae86, course);
+  for (const ae86 of [false, true]) {
+    simulate(ae86, course);
+    simulate(ae86, { ...course, track: "iroha" });
+  }
 
 function simulate(ae86, course) {
+  const { id, ends, startTime, bonus } = trackFor(course);
+  const maxFrames = Math.ceil(120 * (startTime + bonus * (ends.length - 1)));
   for (const mode of ["normal", "drift", "low", "mt", "duel", "coast", "wall"]) {
     let p = initial(ae86, course),
       hits = 0,
@@ -118,7 +226,7 @@ function simulate(ae86, course) {
       boosted = new Set(),
       angle = 0,
       hitlist = [];
-    for (let i = 1; i < 120 * 300; i++) {
+    for (let i = 1; i <= maxFrames; i++) {
       let t = nextTurn(p.s, p),
         goal = t
           ? Math.min(
@@ -164,7 +272,7 @@ function simulate(ae86, course) {
         mode === "duel",
       );
       if (mode === "duel") checkClearance(p);
-      if (p.boost === 1) {
+      if (p.boost === exitBoostDuration) {
         assert.ok(!boosted.has(p.exit.start));
         boosted.add(p.exit.start);
       }
@@ -173,7 +281,7 @@ function simulate(ae86, course) {
         hitlist.push(Math.floor(p.s));
       }
       angle = Math.max(angle, Math.abs(p.slip) * 57.3);
-      if (i / 120 > 76 + 65 * cp) {
+      if (i / 120 >= startTime + bonus * cp) {
         console.log(mode, "timeout", p.s);
         break;
       }
@@ -181,18 +289,22 @@ function simulate(ae86, course) {
         times.push((i / 120 - last).toFixed(1));
         last = i / 120;
         cp++;
-        if (cp === 4) break;
+        if (cp === ends.length) break;
       }
     }
     assert.ok(Number.isFinite(p.s) && Math.abs(p.w) <= 4.53);
-    if (["wall", "coast"].includes(mode)) assert.ok(cp < 4);
-    else assert.equal(cp, 4);
-    if (mode === "duel") assert.ok(p.s > p.op);
-    if (mode === "normal") assert.equal(boosted.size, 0);
+    if (["wall", "coast"].includes(mode)) assert.ok(cp < ends.length);
+    else assert.equal(cp, ends.length, `${id} ${mode} timed out at ${p.s}`);
+    if (mode === "duel")
+      assert.ok(p.op > ends.at(-2) && p.op < ends.at(-1), `${id} rival at ${p.op}`);
+    if (mode === "normal") {
+      assert.equal(boosted.size, 0);
+      assert.equal(hits, 0, `${id} rail hits at ${hitlist}`);
+    }
     if (mode === "drift") assert.ok(angle > 20 && p.dist > 100 && boosted.size > 0);
     console.log(
-      ae86 ? "AE86" : "EVO",
-      p.uphill ? "HC" : "DH", p.rain ? "wet" : "dry",
+      id, ae86 ? "AE86" : "EVO",
+      p.uphill ? id === "iroha" ? "REV" : "HC" : "DH", p.rain ? "wet" : "dry",
       mode,
       times,
       "time",
@@ -277,6 +389,71 @@ rollWheels(evoWheels, { s: 0, v: 0, steer: 0, handbrake: false }, 0);
 assert.ok(evoWheels.every((w) => w.spin.rotation.x === 0));
 console.log("EVO wheel alignment, steering, handbrake and reset OK");
 
+import { createSpray } from "./spray.js";
+import { wetRoad } from "./wet-road.js";
+{
+  const scene = new T.Scene(), spray = createSpray(scene);
+  const player = new T.Group(), rival = new T.Group();
+  const p = { ...initial(false, { rain: true }), v: 30, ov: 26, rivalBraking: true };
+  const batch = scene.children[0];
+  spray(p, player, rival, 1 / 30, true, false);
+  assert.ok(batch.visible);
+  const dual = batch.geometry.instanceCount;
+  rival.visible = false;
+  spray(p, player, rival, 1 / 60, false, false);
+  assert.equal(batch.geometry.instanceCount, dual / 2);
+  player.visible = false;
+  spray(p, player, rival, 1 / 60, false, false);
+  assert.ok(!batch.visible, "bumper camera should have a clear view");
+  player.visible = rival.visible = true;
+  spray(p, player, rival, 1 / 30, false, false);
+  assert.ok(batch.visible);
+  spray(p, player, rival, 0, false, true);
+  assert.ok(!batch.visible);
+  spray(p, player, rival, 0, true, false);
+  assert.ok(!batch.visible, "spray carried over into a new race");
+
+  // Reflecting the camera must leave a point on the road under the same
+  // pixel, after the vertical texture flip, in both directions of travel.
+  let mirror, target;
+  const renderer = {
+    domElement: { width: 1280, height: 720 },
+    setRenderTarget(t) { target = t; },
+    render(_, camera) { mirror = camera; },
+  };
+  const wet = wetRoad(renderer, scene, true);
+  const cam = new T.PerspectiveCamera(57, 16 / 9, .065, 475);
+  const station = 2710;
+  for (const { id, length } of [haruna, iroha]) for (const uphill of [false, true]) {
+    p.track = id;
+    p.uphill = uphill;
+    p.s = uphill ? length - station : station;
+    const r = at(p.s, p);
+    player.position.set(...point(p.s, -1, 0, p));
+    cam.position.set(...point(p.s - 6, -1, 2, p));
+    cam.lookAt(player.position);
+    const mark = new T.Vector3(...point(p.s, 2, 0, p));
+    wet.reflect(cam, r, player, rival, p, station, 0);
+    assert.equal(target, null);
+    assert.ok(!mirror.layers.test(cam.layers), "road must not sample itself");
+    mirror.updateMatrixWorld();
+    const real = mark.clone().project(cam), reflected = mark.project(mirror);
+    assert.ok(Math.abs(real.x - reflected.x) < 1e-6);
+    assert.ok(Math.abs(real.y + reflected.y) < 1e-6);
+    assert.ok(wet.uniforms.rivalLamp.value.w > 1);
+    // Lamp positions are fixed to the downhill road, even in reverse.
+    const [x, , z] = point(Math.round(station / 64) * 64, -3.61, 0, { track: id });
+    const light = wet.uniforms.streetLights.value[0];
+    assert.ok(Math.abs(cam.position.x + light.x - x) < 1e-6);
+    assert.ok(Math.abs(cam.position.z + light.y - z) < 1e-6);
+  }
+  rival.visible = false;
+  wet.reflect(cam, at(p.s, p), player, rival, p, station, 0);
+  assert.equal(wet.uniforms.rivalLamp.value.w, 0);
+  assert.equal(wet.uniforms.weatherTime.value, 0);
+}
+console.log("Wet road projection, rival lamps, spray and restart OK");
+
 import { driverName, splitDelta, turnGrade } from "./arcade.js";
 assert.equal(driverName("  "), "PLAYER");
 assert.equal(driverName("  夜行車手  "), "夜行車手");
@@ -342,6 +519,69 @@ assert.equal(react(race, false, 13), null);
 assert.equal(createReactions()(initial(), true, 0), null);
 
 const coast = { axis: 0, gas: false, brake: false, hand: false };
+// On the opening straight the player closes a 13 m gap at 6 m/s.
+function approach(difficulty, w, start = {}) {
+  const p = { ...initial(false, { difficulty }), s: 40, op: 53, w, ow: 0, v: 30, ov: 24, gear: 3, ...start };
+  drive(p, 48, { gas: 1 }, true);
+  assert.equal(p.contact, false);
+  return p;
+}
+const openLine = approach("easy", -2.3).ow;
+for (const side of [-1, 1]) {
+  const w = side * 2.3;
+  const [easy, normal, hard] = difficulties.map(level => approach(level, w));
+  assert.equal(easy.ow, openLine);
+  for (const car of [normal, hard]) {
+    assert.ok(side * car.ow > 0 && side * (car.ow - openLine) > 0);
+    // A feint must not make the defender immediately sweep across the road.
+    const before = car.ow;
+    car.w = -w;
+    drive(car, 12, { gas: 1 }, true);
+    assert.ok(side * (car.ow - before) >= 0);
+    drive(car, 60, { gas: 1 }, true);
+  }
+  // Hard commits earlier and holds the chosen line longer.
+  assert.ok(!normal.block && normal.blockCooldown > 0);
+  assert.ok(hard.block && side * (hard.ow - normal.ow) > 0);
+  assert.equal(approach("normal", w, { op: 58 }).ow, openLine);
+  assert.ok(approach("hard", w, { op: 58 }).block);
+  assert.equal(approach("hard", w, { op: 100 }).ow, openLine);
+  assert.equal(approach("hard", w, { v: 21 }).ow, openLine);
+  assert.equal(approach("hard", w, { op: 40 }).ow, 0); // hold lane alongside
+}
+// Against a centred challenger, cover the inside of the first right and left.
+for (const [start, , angle] of haruna.turns.slice(0, 2)) {
+  const p = approach("hard", 0, { s: start - 37, op: start - 24 });
+  assert.ok(p.ow * angle > 0);
+}
+
+// Run the final straight twice. Use only steering to get around the same block.
+function sprint(changeLine) {
+  const p = Object.assign(initial(false, { difficulty: "hard" }), {
+    s: 5070, op: 5083, w: -2.3, ow: 0, v: 47, ov: 35, gear: 4,
+  });
+  let contact = false;
+  for (let i = 0; i < 360 && Math.max(p.s, p.op) < haruna.length; i++) {
+    const axis = !changeLine || i < 15 ? 0 : i < 85 ? 1 : i < 116 ? -1 : 0;
+    tick(p, { ...coast, axis, gas: 1 }, 1 / 120, true, false, true);
+    contact ||= p.contact;
+    checkClearance(p);
+  }
+  assert.ok(Math.max(p.s, p.op) >= haruna.length);
+  return { contact, won: p.s > p.op };
+}
+assert.deepEqual(sprint(false), { contact: true, won: false });
+assert.deepEqual(sprint(true), { contact: false, won: true });
+
+// Park the player to isolate pursuit from differences in downhill acceleration.
+function rivalSpeed(difficulty, op, gap) {
+  const p = { ...initial(false, { difficulty }), s: op + gap, op, ov: 17 };
+  return drive(p, 1, parked, true).ov;
+}
+assert.ok(rivalSpeed("hard", 5100, 15) > rivalSpeed("hard", 300, 15));
+assert.equal(rivalSpeed("hard", 5100, -15), rivalSpeed("hard", 300, -15));
+assert.equal(rivalSpeed("normal", 5100, 15), rivalSpeed("normal", 300, 15));
+
 for (const side of [-1, 1]) {
   const car = Object.assign(initial(), {
     s: 22,
@@ -368,7 +608,7 @@ const bump = Object.assign(initial(), {
 });
 tick(bump, coast, 1 / 120, true, false, true);
 assert.ok(bump.contact && bump.s - bump.op >= 4.39);
-console.log("Rival passes, contact, dialogue timing and lead changes OK");
+console.log("Rival defense, passes, contact, dialogue timing and lead changes OK");
 
 import { bindSteering, guardGameGestures, throttle } from "./steering.js";
 {
@@ -457,12 +697,17 @@ import { flash, launchZoom, speedEffect } from "./arcade.js";
   assert.equal(plate.innerHTML, "");
   flash(plate, "FINISH");
   assert.ok(!plate.innerHTML.includes("lamps"));
+  for (const { id, bonus } of [haruna, iroha]) {
+    plate.replaceChildren();
+    flash(plate, "CP1", "01", { track: id });
+    assert.ok(plate.innerHTML.includes(`+${bonus} SEC`));
+  }
   assert.equal(launchZoom(0), 1);
   assert.ok(launchZoom(0.1) < launchZoom(0.3));
   assert.equal(launchZoom(0.6), 1);
   assert.equal(launchZoom(60), 1);
 }
-console.log("Countdown lights, launch zoom and finish plate OK");
+console.log("Countdown lights, launch zoom, checkpoint bonuses and finish plate OK");
 
 {
   assert.equal(speedEffect(0, 45, 1), 0);

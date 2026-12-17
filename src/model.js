@@ -1,72 +1,61 @@
-// Arc length in metres, positive angles turn right. Each row is a downhill sector.
-export const ends = [1300, 2600, 3900, 5200];
-const plan = [
-  [
-    [145, 130, 42],
-    [335, 145, -68],
-    [546, 110, 52],
-    [708, 102, -96],
-    [895, 130, 105],
-    [1110, 115, -44],
-  ],
-  [
-    [1370, 110, 56],
-    [1545, 138, -137],
-    [1770, 122, 114],
-    [1975, 96, -60],
-    [2140, 142, 90],
-    [2360, 128, -119],
-  ],
-  [
-    [2680, 125, 148],
-    [2900, 124, -154],
-    [3120, 128, 160],
-    [3350, 125, -156],
-    [3570, 132, 145],
-    [3770, 95, -66],
-  ],
-  [
-    [3970, 142, -95],
-    [4180, 115, 68],
-    [4380, 134, -112],
-    [4605, 112, 65],
-    [4780, 108, -49],
-    [4950, 114, 38],
-  ],
-];
-export const turns = plan.flat(),
-  length = ends[3],
-  clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const climbTurns = [...turns].reverse().map(([s, span, angle]) => [
-  length - s - span, span, -angle,
-]);
+import { haruna, iroha } from "./tracks.js";
+
+// The original single-course exports remain the defaults for existing callers.
+export const { ends, turns, length } = haruna;
+export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wetGrip = 0.78;
-const road = [];
-let x = 0,
-  z = 30,
-  y = 1.8,
-  a = 0;
-for (let s = -30; s <= 5400; s++) {
-  let turn = turns.find(([d, l]) => s >= d && s < d + l),
-    k = 0;
-  if (turn) {
-    let [d, l, r] = turn;
-    k =
-      ((r * Math.PI) / 180 / (l - 16)) *
-      Math.min(1, (s + 0.5 - d) / 16, (d + l - s - 0.5) / 16);
-  }
-  let slope = 0.061 + 0.025 * Math.sin(s * 0.009) + 0.014 * Math.sin(s * 0.021);
-  road.push({ x, y, z, a, k, slope });
-  x += Math.sin(a + k * 0.5);
-  z -= Math.cos(a + k * 0.5);
-  y -= slope;
-  a += k;
+export const exitBoostDuration = 0.4;
+
+// Brake marker before entry and maximum lead for a defensive move, in metres.
+export const rivalLevels = {
+  easy:   { label: "簡單", speed: 0.89, corner: 0.74,  brake: 12, acceleration: 0.85, chase: 0.7,  defend: 0 },
+  normal: { label: "標準", speed: 1,    corner: 0.82,  brake: 7,  acceleration: 1,    chase: 1,    defend: 13 },
+  hard:   { label: "困難", speed: 1.09, corner: 0.915, brake: 3,  acceleration: 1.1,  chase: 1.35, defend: 22 },
+};
+export function difficultyFor(value) {
+  return typeof value === "string" && Object.hasOwn(rivalLevels, value) ? value : "normal";
 }
+
+export function trackFor(course) {
+  return course?.track === iroha.id ? iroha : haruna;
+}
+
+function prepare(track) {
+  const { turns, length } = track;
+  const climbTurns = [...turns].reverse().map(([s, span, angle]) => [
+    length - s - span, span, -angle,
+  ]);
+  const road = [];
+  let x = 0, z = 30, y = 1.8, a = 0, index = 0;
+  for (let s = -30; s <= length + 200; s++) {
+    const turn = turns[index];
+    let k = 0;
+    if (turn && s >= turn[0]) {
+      const [d, l, r] = turn;
+      k =
+        ((r * Math.PI) / 180 / (l - 16)) *
+        Math.min(1, (s + 0.5 - d) / 16, (d + l - s - 0.5) / 16);
+      if (s + 1 === d + l) index++;
+    }
+    const slope = track.grade(s);
+    road.push({ x, y, z, a, k, slope });
+    x += Math.sin(a + k * 0.5);
+    z -= Math.cos(a + k * 0.5);
+    y -= slope;
+    a += k;
+  }
+  return { road, climbTurns };
+}
+
+const routes = new Map([haruna, iroha].map(track => [track, prepare(track)]));
+
 // Race distance always increases. Reverse the road frame, not the world mesh.
 export function at(s, course) {
+  const track = trackFor(course), { length } = track;
+  const { road } = routes.get(track);
   const reverse = course?.uphill;
   // Extend the straight past the uphill finish for the chase camera.
-  s = Math.min(reverse ? length - s : s, 5398);
+  s = Math.min(reverse ? length - s : s, length + 198);
   let n = Math.max(-30, Math.floor(s)),
     f = s - n,
     p = road[n + 30],
@@ -85,7 +74,9 @@ export function point(s, w = 0, h = 0, course) {
   return [p.x + w * Math.cos(p.a), p.y + h, p.z + w * Math.sin(p.a)];
 }
 export function nextTurn(s, course, endOffset = -18) {
-  return (course?.uphill ? climbTurns : turns).find(([d, l]) => d + l + endOffset > s);
+  const track = trackFor(course);
+  const list = course?.uphill ? routes.get(track).climbTurns : track.turns;
+  return list.find(([d, l]) => d + l + endOffset > s);
 }
 export function limit(t, course) {
   const grip = course?.rain ? wetGrip : 1;
@@ -96,8 +87,11 @@ export function limit(t, course) {
       )
     : 180;
 }
-export function initial(ae86 = false, { uphill = false, rain = false } = {}) {
+export function initial(ae86 = false, course = {}) {
+  const { uphill = false, rain = false } = course;
   return {
+    track: trackFor(course).id,
+    difficulty: difficultyFor(course.difficulty),
     ae86,
     uphill,
     rain,
@@ -121,6 +115,8 @@ export function initial(ae86 = false, { uphill = false, rain = false } = {}) {
     ov: 0,
     ow: 1.9,
     attackSide: 0,
+    block: null,
+    blockCooldown: 0,
     rivalBraking: false,
     rivalYaw: 0,
     contact: false,
@@ -164,7 +160,7 @@ function updateExit(p, gas, hand, dt, scraped) {
     exit.drift += dt;
   if (remaining < 18 && exit.drift >= 0.15 && gas >= 0.55 && !p.braking && p.v > 10 &&
       Math.abs(p.dir) < 0.16 && Math.abs(p.slip) < 0.105 && Math.abs(p.steer) < 0.42) {
-    p.boost = 1;
+    p.boost = exitBoostDuration;
     exit.closed = true;
   }
 }
@@ -316,24 +312,57 @@ export function tick(
   p.handbrake = hand;
 }
 
-// Attack the open side on approach, then hold that side until both cars clear.
+// Commit to one line from the visible approach. A feint can open the other side.
+function defenseLine(p, dt, level, turn) {
+  const lead = p.op - p.s;
+  const hard = p.difficulty === "hard";
+  p.blockCooldown = Math.max(0, p.blockCooldown - dt);
+  if (p.block) {
+    p.block.remaining -= dt;
+    if (p.block.remaining > 0 && lead > 6 && lead < level.defend + 5)
+      return p.block.line;
+    p.block = null;
+    p.blockCooldown = hard ? 0.85 : 1.8;
+  }
+  // Keep the current lane while the cars are close enough to overlap.
+  if (Math.abs(lead) <= 6) return p.ow;
+  const closing = p.v * Math.cos(p.dir) - p.ov;
+  if (p.blockCooldown || p.attackSide || lead <= 6 || lead > level.defend ||
+      p.v < 10 || closing < (hard ? 0.5 : 1.5) || p.bump || p.hit) return null;
+
+  // Cover the approaching car on a straight, shade the inside on corner entry.
+  const aim = p.w + clamp(p.v * Math.sin(p.dir) * (hard ? 0.26 : 0.12), -1.2, 1.2);
+  const inside = turn && turn[0] - p.op < 1.25 * p.ov ? Math.sign(turn[2]) : 0;
+  const target = inside ? 0.8 * aim + 0.65 * inside : aim;
+  p.block = {
+    line: clamp(target, -3.5, 3.5),
+    remaining: hard ? (turn ? 1.45 : 1.9) : 0.85,
+  };
+  return p.block.line;
+}
+
 function driveRival(p, dt) {
+  const level = rivalLevels[p.difficulty];
   const gap = p.s - p.op;
   const turn = nextTurn(p.op, p);
   const traction = p.rain ? wetGrip : 1;
   const climb = p.uphill ? -at(p.op, p).slope * 9.81 : 0;
-  const chase = clamp(gap / 22, 0, 1);
-  const straight = ((turn ? 37 : 41) + 6 * chase) * Math.sqrt(traction) - 4 * climb;
+  // Hard can push further when dropped and builds pace after halfway.
+  // The extra pace fades with the gap and is zero when the rival leads.
+  const hard = p.difficulty === "hard";
+  const late = hard ? clamp(2 * p.op / trackFor(p).length - 1, 0, 1) : 0;
+  const chase = clamp(gap / 22, 0, hard ? 2 : 1) * (level.chase + 0.2 * late);
+  const straight = Math.min(63, ((turn ? 37 : 41) * level.speed + 6 * chase) * Math.sqrt(traction) - 4 * climb);
   const goal = turn
     ? Math.min(
         straight,
         Math.sqrt(
-          ((limit(turn, p) / 3.6) * (0.82 + (p.rain ? 0.067 : 0.055) * chase)) ** 2 +
-            16 * traction * Math.max(0, turn[0] - p.op - 7 + 4 * chase),
+          ((limit(turn, p) / 3.6) * (level.corner + (p.rain ? 0.067 : 0.055) * chase)) ** 2 +
+            16 * traction * Math.max(0, turn[0] - p.op - level.brake + 4 * chase),
         ),
       )
     : straight;
-  const acceleration = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) *
+  const acceleration = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) * level.acceleration *
     powerFactor(p.ov * 3.6) * Math.sqrt(traction) - 2 * climb;
   p.rivalBraking = goal < p.ov - 0.25;
   p.ov += clamp(goal - p.ov, -(9.8 * traction + climb) * dt, acceleration * dt);
@@ -341,16 +370,15 @@ function driveRival(p, dt) {
 
   const curve = at(p.op + 12, p).k;
   if (gap > 40 || gap < -9) p.attackSide = 0;
-  if (gap > 4 && gap < 32 && (!p.attackSide || p.attackSide * p.w > 1.6)) {
+  if (gap > 6 && gap < 32 && (!p.attackSide || p.attackSide * p.w > 1.6)) {
     // Prefer the apex if there is room, otherwise take the outside.
     p.attackSide =
       Math.abs(p.w) > 0.9
         ? -Math.sign(p.w)
         : Math.sign(curve || p.ow - p.w || 1);
   }
-  const line = p.attackSide
-    ? p.attackSide * 3.15
-    : 1.35 + 1.45 * Math.tanh(curve * 80);
+  const guard = level.defend ? defenseLine(p, dt, level, turn) : null;
+  const line = guard ?? (p.attackSide ? p.attackSide * 3.15 : 1.35 + 1.45 * Math.tanh(curve * 80));
   const lateral = clamp((line - p.ow) * 2.6, -5, 5);
   const ow = p.ow + (lateral + p.rivalPush) * dt;
   if (Math.abs(ow) > 4.45) railImpact(p, ow, true);

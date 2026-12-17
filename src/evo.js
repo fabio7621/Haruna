@@ -95,9 +95,13 @@ function batch(parent) {
     if (meshes.length < 2) continue;
     let geos = meshes.map((mesh) => {
       mesh.updateMatrix();
-      let g = mesh.geometry.index
-        ? mesh.geometry.toNonIndexed()
-        : mesh.geometry;
+      // Preserve shared vertices on the large curved panels. Only the small
+      // extrusions and rounded boxes need an index to join the same batch.
+      const g = mesh.geometry;
+      if (!g.index)
+        g.setIndex(
+          Array.from({ length: g.attributes.position.count }, (_, i) => i),
+        );
       g.applyMatrix4(mesh.matrix);
       parent.remove(mesh);
       return g;
@@ -107,29 +111,71 @@ function batch(parent) {
   }
 }
 
-// Vary the reflected valley, sky and grazing highlights with camera position.
-function enamel(color, sky, amount, glass = false) {
+// Keep the valley in the clear coat, with a narrow moving horizon highlight.
+function enamel(color, sky, amount, finish = "metal", weather) {
+  const glass = finish === "glass";
   const m = phong(color, glass ? 0x405271 : 0x7a8eae, glass ? 98 : 63);
   m.onBeforeCompile = (shader) => {
     shader.uniforms.valley = { value: sky };
+    shader.uniforms.overcast = weather?.clouds ?? { value: sky };
     shader.uniforms.gloss = { value: amount };
+    shader.uniforms.rainOnCar = weather?.wet ?? { value: 0 };
+    shader.uniforms.beads = weather?.water ?? { value: null };
+    // The shell is batched in car coordinates. Shade the sill, underside of
+    // the trunk lip and deck under the wing without a dynamic shadow pass.
+    const shade =
+      finish === "paint"
+        ? `
+      shade = .58 + .42 * smoothstep(.1, .49, position.y);
+      float deck = smoothstep(1.36, 1.89, position.z) *
+        (1. - smoothstep(2.04, 2.2, position.z));
+      shade *= 1. - deck * (.36 * (1. - smoothstep(.02, .08, abs(position.y - .965)))
+        + .42 * (1. - smoothstep(.0, .09, abs(position.y - .761))));
+    `
+        : "shade = 1.;";
+    shader.vertexShader =
+      "varying float shade; varying vec3 localPanel, panelNormal;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nlocalPanel = position; panelNormal = normal;\n" + shade,
+      );
     shader.fragmentShader =
-      "uniform sampler2D valley; uniform float gloss;\n" +
+      `uniform sampler2D valley, overcast, beads;
+       uniform float gloss, rainOnCar;
+       varying float shade;
+       varying vec3 localPanel, panelNormal;\n` +
       shader.fragmentShader.replace(
         "#include <opaque_fragment>",
         `
     vec3 sight=normalize(vViewPosition);
     vec3 r=inverseTransformDirection(reflect(-sight,normal),viewMatrix);
-    float edge=pow(1.-max(dot(sight,normal),0.),2.);
-    vec3 lights=texture2D(valley,vec2(.58+atan(r.x,r.z)*.31831,.48+.39*r.y)).rgb;
-    float strip=exp(-180.*pow(abs(r.y-.14-.15*r.x),2.));
-    float low=smoothstep(-.93,.06,r.y);
-    outgoingLight*=.78+.22*low;
-    outgoingLight+=gloss*(lights*(.84+edge)+vec3(.18,.26,.43)*edge+strip*vec3(.12,.16,.26));
+    float edge=pow(1.-clamp(dot(sight,normal),0.,1.),2.);
+    vec2 skyUV=vec2(.58+atan(r.x,r.z)*.31831,.48+.39*r.y);
+    vec3 lights=texture2D(valley,skyUV).rgb;
+    if (rainOnCar > 0.) lights=mix(lights,texture2D(overcast,skyUV).rgb,.56);
+    float band=abs(r.y-.14-.15*r.x);
+    float strip=.32*exp(-120.*band*band)+.68*exp(-1600.*band*band);
+    float low=smoothstep(-.78,.1,r.y);
+    outgoingLight*=.66+.34*low;
+    outgoingLight+=gloss*(lights*(.58+edge)*(.4+.6*low)
+      +vec3(.22,.32,.51)*edge+strip*vec3(.24,.31,.43));
+    outgoingLight*=shade;
+    // Use the broadest face of each panel so drops don't stretch into scratches.
+    if (rainOnCar > 0.) {
+      vec3 n = abs(panelNormal);
+      vec2 uv = n.y > max(n.x,n.z) ? localPanel.xz :
+          (n.x > n.z ? localPanel.zy : localPanel.xy);
+      vec2 drop = texture2D(beads,uv*1.12).ba;
+      float radius = drop.x*(1.3-.6*drop.y);
+      float rim = 1.-smoothstep(.015,.12,abs(radius-.21));
+      outgoingLight *= 1.-.26*(1.-smoothstep(.1,.28,radius));
+      outgoingLight += vec3(.24,.41,.59)*rim*(.16+.62*edge)*drop.y;
+    }
     #include <opaque_fragment>`,
       );
   };
-  m.customProgramCacheKey = () => "evo-night";
+  m.customProgramCacheKey = () =>
+    finish === "paint" ? "evo-paint" : "evo-night";
   return m;
 }
 const wheelZ = [-1.31, 1.2],
@@ -191,9 +237,10 @@ export function hubs(root, metal) {
     [0.184, 0.043],
     [0.03, 0.045],
   ]);
-  turn(rim, gun, [
+  turn(rim, alloy, [
     [0.09, 0.046],
-    [0.175, 0.046],
+    [0.172, 0.046],
+    [0.175, 0.044],
   ]);
   for (let j = 0; j < 28; j++) {
     const a = (j * PI) / 14,
@@ -243,12 +290,21 @@ export function hubs(root, metal) {
   );
   turn(
     rim,
-    gun,
+    bright,
     [
-      [0.001, 0.096],
       [0.032, 0.096],
       [0.031, 0.105],
-      [0.001, 0.105],
+      [0.026, 0.106],
+      [0.025, 0.103],
+    ],
+    24,
+  );
+  turn(
+    rim,
+    black,
+    [
+      [0, 0.103],
+      [0.026, 0.103],
     ],
     24,
   );
@@ -411,16 +467,28 @@ function endPos(u, y, rear = true, lift = 0) {
 }
 function shell(body, P) {
   const { paint, black, rubber, gun, glass, bright } = P;
+  const marker = basic(0xff983d);
+  // Sample the arch on an arc to keep the near-vertical edges smooth without
+  // carrying the same subdivision density across the doors.
+  const stations = [-1.8];
+  for (const z of wheelZ) {
+    const prev = stations.at(-1);
+    const n = Math.ceil((z - 0.4 - prev) / 0.044);
+    for (let i = 1; i <= n; i++) stations.push(mix(prev, z - 0.4, i / n));
+    for (let i = 0; i <= 32; i++) stations.push(z - 0.365 * cos((PI * i) / 32));
+    stations.push(z + 0.4);
+  }
+  for (let i = 1; i <= 5; i++) stations.push(mix(1.6, 1.81, i / 5));
   for (const d of [-1, 1]) {
-    surface(body, paint, 212, 27, (u, v) => {
-      const z = mix(-1.8, 1.81, u),
+    surface(body, paint, stations.length - 1, 22, (u, v) => {
+      const z = stations[Math.round(u * (stations.length - 1))],
         y = mix(arch(z), top(z) - 0.026, v);
       return [d * width(y, z), y, z];
     });
     for (const z of wheelZ) {
       const backPlate = part(
         body,
-        new T.CircleGeometry(0.374, 44, -0.4, PI + 0.8),
+        new T.CircleGeometry(0.38, 44, -0.52, PI + 1.04),
         black,
         d * 0.624,
         0.33,
@@ -433,8 +501,8 @@ function shell(body, P) {
           s = z + r * cos(a);
         return [d * (width(y, s) + x), y, s];
       };
-      surface(body, gun, 46, 2, (u, v) =>
-        polar(u, 0.362, mix(-0.212, 0.002, v)),
+      surface(body, black, 46, 1, (u, v) =>
+        polar(u, 0.362, mix(-0.35, 0.002, v)),
       );
       surface(body, paint, 48, 5, (u, v) =>
         polar(u, 0.361 + 0.065 * v, 0.004 + 0.012 * sin(PI * v)),
@@ -488,14 +556,14 @@ function shell(body, P) {
         y = 0.435 + 0.016 * t;
       return [d * (width(y, z) + 0.003), y, z];
     });
-    surface(body, black, 5, 12, (a, b) => {
+    surface(body, black, 3, 8, (a, b) => {
       let z = -0.89 + 0.052 * a + 0.027 * b,
         y = 0.28 + 0.219 * b;
       return [d * (width(y, z) + 0.006), y, z];
     });
     block(
       body,
-      basic(0xff983d),
+      marker,
       d * (width(0.69, -0.76) + 0.003),
       0.695,
       -0.76,
@@ -504,6 +572,17 @@ function shell(body, P) {
       0.067,
       0.005,
     );
+    for (let j = 0; j < 3; j++)
+      bead(body, gun, 0.006, 3, (t) => {
+        const y = 0.325 + j * 0.053 + 0.009 * t;
+        const z = -0.886 + 0.05 * t + 0.006 * j;
+        return [d * (width(y, z) + 0.012), y, z];
+      });
+    bead(body, bright, 0.003, 12, (t) => [
+      d * 0.893,
+      0.17,
+      mix(-0.88, 0.76, t),
+    ]);
   }
   // End caps, their stepped seams and the sloping deck/bonnet surfaces.
   for (const rear of [true, false]) {
@@ -674,12 +753,28 @@ function shell(body, P) {
       bead(body, rubber, 0.009, 14, (u) =>
         shape(-0.71 + 0.7 * u, 0.798 + 0.017 * u, 0.026),
       );
+    } else {
+      for (const start of [-0.83, -0.03]) {
+        bead(body, black, 0.009, 12, (u) =>
+          shape(start + 0.81 * u, 0.82 + u * 0.063, 0.02),
+        );
+        bead(body, gun, 0.0075, 8, (u) =>
+          shape(start + 0.69 - 0.35 * u, 0.997 - 0.146 * u, 0.025),
+        );
+      }
     }
   }
 }
 
-function wing(body, P) {
-  const { paint, bright, gun } = P;
+// Sample one panel in an atlas while retaining a shared, batchable material.
+function panel(mesh, x, y, w, h) {
+  const uv = mesh.geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, x + w * uv.getX(i), y + h * uv.getY(i));
+}
+
+function wing(body, P, lens) {
+  const { paint, bright, gun, black } = P;
   for (let d of [-1, 1]) {
     // Swept uprights taper towards the rear lip, in two distinct levels.
     let support = polygon(
@@ -705,23 +800,32 @@ function wing(body, P) {
     support.rotation.y = -PI / 2;
     support.position.x = d * 0.722 + 0.021;
     block(body, gun, d * 0.723, 0.96, 1.824, 0.085, 0.014, 0.47, 0.006);
-    for (const z of [2.07, 2.108]) {
-      let pin = part(
-        body,
-        new T.CylinderGeometry(0.009, 0.009, 0.009, 10),
-        bright,
-        d * 0.754,
-        1.238,
-        z,
-      );
-      pin.rotation.z = PI / 2;
+    for (const z of [2.044, 2.101]) {
+      for (const [r, m, x] of [
+        [0.015, gun, 0.754],
+        [0.009, bright, 0.759],
+      ])
+        part(
+          body,
+          new T.CylinderGeometry(r, r, 0.006, 8),
+          m,
+          d * x,
+          1.238,
+          z,
+        ).rotation.z = PI / 2;
     }
+    // The return edge of each upright is visible in the chase camera.
+    bead(body, gun, 0.004, 4, (u) => [
+      d * 0.722,
+      1.126 + 0.135 * u,
+      2.103 + u * 0.066,
+    ]);
   }
   for (let upper of [false, true]) {
     const y = upper ? 1.246 : 1.089,
       z = upper ? 2.026 : 1.929;
     const blade = (u, v, dir) => {
-      const h = upper ? 0.038 : 0.026;
+      const h = upper ? 0.047 : 0.033;
       const x = (u * 2 - 1) * 0.723;
       return [
         x,
@@ -735,26 +839,48 @@ function wing(body, P) {
       ];
     };
     for (let d of [-1, 1])
-      surface(body, paint, 24, 12, (u, v) => blade(u, v, d));
-    for (let v of [0, 1]) bead(body, paint, 0.007, 26, (u) => blade(u, v, 0));
-    bead(body, gun, 0.0028, 32, (u) => {
-      const [x, h, b] = blade(u, 0.993, -1);
-      return [x, h - 0.004, b];
-    });
+      surface(body, paint, 22, 10, (u, v) => blade(u, v, d));
+    for (let v of [0, 1]) bead(body, paint, 0.007, 22, (u) => blade(u, v, 0));
+    bead(body, gun, 0.004, 22, (u) => blade(u, 0.99, -1));
+    if (!upper) {
+      // The third brake light follows the camber of the lower blade.
+      const stop = (u, v, frame) => {
+        const [x, h, b] = blade(
+          0.5 + (u - 0.5) * (frame ? 0.397 : 0.384),
+          1,
+          0,
+        );
+        return [
+          x,
+          h - 0.01 + (v - 0.5) * (frame ? 0.037 : 0.028),
+          b + (frame ? 0.008 : 0.011),
+        ];
+      };
+      surface(body, black, 16, 1, (u, v) => stop(u, v, true));
+      panel(
+        surface(body, lens, 16, 1, (u, v) => stop(u, v, false)),
+        0,
+        2 / 384,
+        1,
+        28 / 384,
+      );
+    }
   }
 }
 
 function lampTextures(stop) {
-  return texture(640, 352, (c, w, h) => {
+  // Independent prismatic chambers, plus a strip for the high stop light.
+  return texture(640, 384, (c, w, h) => {
+    h -= 32;
     const gradient = c.createLinearGradient(0, 0, 0, h);
     for (let [v, color] of [
       [0, "#540217"],
       [0.16, "#990b20"],
       [0.28, "#83071a"],
-      [0.36, "#d30c19"],
-      [0.51, "#e81319"],
-      [0.65, "#a20216"],
-      [0.755, "#830116"],
+      [0.36, "#a00519"],
+      [0.51, "#c50418"],
+      [0.65, "#8d0114"],
+      [0.755, "#590119"],
       [0.76, "#b7b8c6"],
       [0.91, "#736b80"],
       [1, "#d3d9eb"],
@@ -762,14 +888,22 @@ function lampTextures(stop) {
       gradient.addColorStop(v, color);
     c.fillStyle = gradient;
     c.fillRect(0, 0, w, h);
-    for (let x of [89, 268, 385]) {
-      let g = c.createRadialGradient(x, 173, 2, x, 173, 139);
-      g.addColorStop(0, stop ? "#fffde1" : "#ffac62");
-      g.addColorStop(0.21, stop ? "#ffd695" : "#ff583c");
+    for (let x of [81, 241, 383]) {
+      let g = c.createRadialGradient(x, 173, 2, x, 173, 94);
+      g.addColorStop(0, stop ? "#fffde1" : "#ffcb8d");
+      g.addColorStop(0.21, stop ? "#fff1b9" : "#ff7242");
+      g.addColorStop(0.46, stop ? "#ff9e4a" : "#ff311b");
       g.addColorStop(0.76, stop ? "#ff2918" : "#ff121a80");
       g.addColorStop(1, "#f0001300");
       c.fillStyle = g;
       c.fillRect(0, 97, w, 156);
+      c.lineWidth = 4;
+      for (let r = 22; r < 79; r += 13) {
+        c.strokeStyle = stop ? "#ffef9959" : "#ffa17455";
+        c.beginPath();
+        c.ellipse(x, 173, r, r * 0.94, 0, 0, PI * 2);
+        c.stroke();
+      }
     }
     c.fillStyle = "#65031460";
     c.fillRect(458, 0, 182, 260);
@@ -781,7 +915,7 @@ function lampTextures(stop) {
         c.ellipse(x, 51, r, r * 0.65, 0, 0, PI * 2);
         c.stroke();
       }
-    c.fillStyle = "#791127";
+    c.fillStyle = "#640a24";
     c.fillRect(0, 258, 158, 94);
     for (let x of [207, 267, 330]) {
       let g = c.createRadialGradient(x, 301, 2, x, 301, 38);
@@ -813,12 +947,20 @@ function lampTextures(stop) {
     c.fillRect(154, 0, 7, h);
     c.fillStyle = "#f8826b";
     c.fillRect(6, 101, w, 5);
+    c.fillStyle = "#ffdbb980";
+    c.fillRect(0, 117, w, 5);
+    c.fillStyle = "#13041788";
+    c.fillRect(0, 243, w, 8);
+    c.fillStyle = stop ? "#ff3015" : "#540916";
+    c.fillRect(0, h, w, 32);
+    for (let i = 0; i < w; i += 20) {
+      c.fillStyle = stop ? "#ffe7a7" : "#951429";
+      c.fillRect(i, h + 6, 15, 17);
+    }
   });
 }
 
-function tail(body, P, rival, stopLamp) {
-  const { paint, black, alloy, bright, rubber, gun } = P;
-  // Continuous trunk and quarter panel light assemblies, bent around the rear corners.
+function tailLights(stopLamp) {
   const tailMat = basic(0xffffff, { map: lampTextures(false) });
   const on = lampTextures(true);
   tailMat.onBeforeCompile = (s) => {
@@ -834,6 +976,29 @@ function tail(body, P, rival, stopLamp) {
       );
   };
   tailMat.customProgramCacheKey = () => "cp9a-lens";
+  return tailMat;
+}
+function diamonds(body, badge, y, z) {
+  for (let j = 0; j < 3; j++) {
+    const o = polygon(
+      body,
+      badge,
+      [
+        [0, 0.002],
+        [-0.013, 0.025],
+        [0, 0.048],
+        [0.013, 0.025],
+      ],
+      0.007,
+      0.001,
+    );
+    o.position.set(0, y, z);
+    o.rotation.z = (j * PI * 2) / 3;
+  }
+}
+function tail(body, P, rival, tailMat) {
+  const { black, alloy, bright, rubber, gun, badge } = P;
+  // Continuous trunk and quarter panel light assemblies, bent around the rear corners.
   for (let d of [-1, 1]) {
     function lens(a, t, r) {
       const u = mix(0.404 - 0.032 * t, 1, a);
@@ -872,33 +1037,42 @@ function tail(body, P, rival, stopLamp) {
     const uv = g.geometry.attributes.uv,
       p = g.geometry.attributes.position;
     for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i), 1 - (0.928 - p.getY(i)) / 0.377);
+      uv.setXY(i, uv.getX(i), 1 - ((0.928 - p.getY(i)) / 0.377) * (352 / 384));
     }
     for (let i of [0, 1]) {
       bead(body, black, 0.0065, 55, (u) => lens(u, i, 0.026));
       bead(body, rubber, 0.005, 12, (v) => lens(i, v, 0.025));
-      surface(body, gun, 54, 4, (u, v) => lens(u, i, mix(-0.014, 0.023, v)));
+      surface(body, gun, 54, 1, (u, v) => lens(u, i, mix(-0.014, 0.023, v)));
     }
     bead(body, black, 0.005, 18, (u) => lens(0.242, u, 0.029));
-    bead(body, gun, 0.0046, 17, (u) =>
-      endPos(d * (0.537 - 0.038 * u), mix(0.56, 0.611, u), true, 0.013),
-    );
-    // Dark return below the lamp, plus lower corner reflectors.
-    bead(body, gun, 0.005, 24, (u) =>
-      endPos(d * (0.34 + 0.193 * u), 0.564, true, 0.009),
-    );
-    let red = basic(0x9a1422);
-    surface(body, red, 12, 3, (u, v) =>
-      endPos(d * (0.77 + 0.125 * u), 0.307 + 0.024 * v, true, 0.006),
-    );
+    // Inset reflectors follow the curve around the bumper corners.
+    for (const m of [rubber, badge, bright]) {
+      const edge = m === rubber,
+        glint = m === bright;
+      surface(body, m, 10, 1, (u, v) =>
+        endPos(
+          d * (0.812 + (u - 0.5) * (edge ? 0.163 : 0.151)),
+          (glint ? 0.357 : 0.342) +
+            (v - 0.5) * (edge ? 0.045 : glint ? 0.004 : 0.035),
+          true,
+          edge ? 0.006 : glint ? 0.014 : 0.011,
+        ),
+      );
+    }
   }
   // Recessed plate surround with a curved upper garnish and individual fasteners.
-  block(body, gun, 0, 0.674, 2.139, 0.511, 0.203, 0.026, 0.012);
+  surface(body, gun, 14, 7, (u, v) =>
+    endPos((u - 0.5) * (0.631 + 0.117 * v), 0.556 + 0.224 * v, true, 0.007),
+  );
   block(body, black, 0, 0.764, 2.157, 0.48, 0.039, 0.026, 0.012);
   const plate = texture(512, 256, (c, w, h) => {
     c.fillStyle = "#172536";
     c.fillRect(0, 0, w, h);
-    c.fillStyle = "#edf0ec";
+    const wash = c.createLinearGradient(0, 0, 0, h);
+    wash.addColorStop(0, "#667088");
+    wash.addColorStop(0.21, "#fffbe9");
+    wash.addColorStop(1, "#adbfd7");
+    c.fillStyle = wash;
     c.fillRect(7, 7, w - 14, h - 14);
     c.strokeStyle = "#a9b3bb";
     c.lineWidth = 4;
@@ -932,40 +1106,49 @@ function tail(body, P, rival, stopLamp) {
     );
     bead(body, gun, 0.004, 20, (t) => endPos(0.37 * d * t, 0.783, true, 0.011));
   }
-  // Mitsubishi diamonds.
-  const red = phong(0xd51222, 0xff8a72);
-  for (let j = 0; j < 3; j++) {
-    const o = polygon(
-      body,
-      red,
-      [
-        [0, 0.002],
-        [-0.013, 0.025],
-        [0, 0.048],
-        [0.013, 0.025],
-      ],
-      0.007,
-      0.001,
-    );
-    o.position.set(0, 0.855, 2.154);
-    o.rotation.z = (j * PI * 2) / 3;
-  }
+  diamonds(body, badge, 0.855, 2.154);
+  // Raised trunk badging and the shallow stamp in the middle of the bumper.
+  const emblems = texture(1024, 384, (c) => {
+    c.font = "bold 108px sans-serif";
+    c.textAlign = "center";
+    for (const [i, label] of [
+      "MITSUBISHI",
+      "L A N C E R",
+      "E V O L U T I O N  VI",
+    ].entries()) {
+      const y = 102 + i * 128;
+      c.fillStyle = i === 2 ? "#e9f6ff6b" : "#e9f6ff";
+      c.fillText(label, 512, y + 8, 990);
+      c.fillStyle = i === 2 ? "#10183066" : "#142035";
+      c.fillText(label, 512, y, 990);
+    }
+  });
+  const lettering = basic(0xffffff, {
+    map: emblems,
+    transparent: true,
+    depthWrite: false,
+    forceSinglePass: true,
+  });
   for (let d of [-1, 1]) {
-    const emblem = texture(640, 96, (c) => {
-      c.font = d < 0 ? "italic bold 81px sans-serif" : "bold 75px sans-serif";
-      c.textAlign = "center";
-      c.fillStyle = "#222236";
-      c.fillText(d < 0 ? "EVOLUTION VI" : "L A N C E R", 320, 83, 618);
-    });
-    surface(
-      body,
-      basic(0xffffff, { map: emblem, alphaTest: 0.31 }),
-      14,
-      4,
-      (u, v) =>
-        endPos(0.383 * d + (u - 0.5) * 0.265, 0.812 + 0.04 * v, true, 0.011),
+    panel(
+      surface(body, lettering, 12, 2, (u, v) =>
+        endPos(0.383 * d + (u - 0.5) * 0.355, 0.812 + 0.048 * v, true, 0.008),
+      ),
+      0,
+      (d < 0 ? 2 : 1) / 3,
+      1,
+      1 / 3,
     );
   }
+  panel(
+    surface(body, lettering, 24, 2, (u, v) =>
+      endPos((u - 0.5) * 0.99, 0.347 + 0.071 * v, true, 0.003),
+    ),
+    0,
+    0,
+    1,
+    1 / 3,
+  );
   // Molded outlet, lower bumper recess and a polished, hollow exhaust.
   surface(body, gun, 42, 4, (u, v) =>
     endPos(
@@ -979,8 +1162,18 @@ function tail(body, P, rival, stopLamp) {
     endPos((u - 0.5) * 1.12, 0.144 + 0.054 * v, true, 0.012),
   );
   for (let i = -2; i <= 2; i++)
-    block(body, gun, i * 0.169, 0.156, 2.058, 0.015, 0.079, 0.22, 0.006);
-  const muff = group(body, -0.538, 0.206, 2.115);
+    block(body, gun, i * 0.169, 0.16, 2.058, 0.015, 0.065, 0.22, 0.006);
+  // Crimped heat shield hugging the bumper around the exhaust exit.
+  for (const m of [gun, black]) {
+    const r = m === gun ? 0.123 : 0.107;
+    surface(body, m, 24, 10, (u, t) => {
+      const x = u * 2 - 1,
+        y = mix(0.142, 0.211 + r * sqrt(1 - x * x), t);
+      return endPos((-0.54 + r * x) / 0.865, y, true, m === gun ? 0.01 : 0.014);
+    });
+  }
+  const muff = new T.Group();
+  muff.position.set(-0.538, 0.206, 2.115);
   muff.rotation.y = -0.122;
   const pipe = (r1, r2, start, end, m) => {
     const o = part(
@@ -994,19 +1187,26 @@ function tail(body, P, rival, stopLamp) {
     o.rotation.x = PI / 2;
   };
   pipe(0.105, 0.094, -0.27, 0.02, gun);
-  pipe(0.092, 0.085, -0.015, 0.117, alloy);
-  pipe(0.085, 0.082, 0.116, 0.132, bright);
-  pipe(0.076, 0.078, 0.063, 0.132, black);
+  pipe(0.092, 0.085, -0.015, 0.105, alloy);
+  pipe(0.085, 0.084, 0.105, 0.119, gun);
+  pipe(0.084, 0.082, 0.119, 0.132, bright);
+  pipe(0.076, 0.072, 0.063, 0.111, black);
+  pipe(0.072, 0.078, 0.111, 0.132, gun);
   part(muff, new T.CircleGeometry(0.079, 42), black, 0, 0, 0.067);
   part(muff, new T.TorusGeometry(0.081, 0.0048, 8, 48), bright, 0, 0, 0.132);
-  // Carve visual depth around the tailpipe and highlight the bumper crease.
+  // Highlight the bumper crease.
   for (let d of [-1, 1])
     bead(body, gun, 0.003, 32, (t) => endPos(d * t, 0.504, true, 0.002));
-  batch(muff);
+  // Lock in the exhaust angle so the chrome and shield batch with the shell.
+  muff.updateMatrix();
+  for (const mesh of [...muff.children]) {
+    mesh.applyMatrix4(muff.matrix);
+    body.add(mesh);
+  }
 }
 function noseTrim(body, P) {
-  const { black, gun, bright, paint } = P;
-  const lamps = texture(512, 148, (c, w, h) => {
+  const { black, gun, bright, alloy } = P;
+  const lamps = texture(672, 148, (c, w, h) => {
     let g = c.createLinearGradient(0, 0, 0, h);
     for (let [p, s] of [
       [0, "#0a1122"],
@@ -1018,77 +1218,109 @@ function noseTrim(body, P) {
       g.addColorStop(p, s);
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
-    for (let x of [109, 295]) {
-      let glow = c.createRadialGradient(x, 74, 6, x, 74, 93);
-      glow.addColorStop(0, "#ffffff");
-      glow.addColorStop(0.54, "#dcecff");
-      glow.addColorStop(0.78, "#829ec2");
-      glow.addColorStop(1, "#344059");
+    for (let x of [109, 295, 592]) {
+      const fog = x === 592;
+      let glow = c.createRadialGradient(x, 74, 3, x, 74, fog ? 72 : 87);
+      glow.addColorStop(0, "#fff");
+      glow.addColorStop(0.34, fog ? "#fff2c7" : "#f2fbff");
+      glow.addColorStop(0.68, fog ? "#93959f" : "#a9c6e9");
+      glow.addColorStop(0.84, "#527295");
+      glow.addColorStop(0.94, "#b7d1ed");
+      glow.addColorStop(1, "#182439");
       c.fillStyle = glow;
-      c.fillRect(x - 92, 14, 184, 120);
+      c.fillRect(x - 92, fog ? 0 : 14, 184, fog ? h : 120);
+      c.strokeStyle = "#f7fdff90";
+      c.lineWidth = 2;
+      for (let r = 33; r < 72; r += 9) {
+        c.beginPath();
+        c.arc(x, 74, r, 0, PI * 2);
+        c.stroke();
+      }
     }
-    c.fillStyle = "#f69936";
+    const amber = c.createRadialGradient(445, 73, 4, 445, 73, 79);
+    amber.addColorStop(0, "#ffe29c");
+    amber.addColorStop(0.53, "#ff911d");
+    amber.addColorStop(1, "#863515");
+    c.fillStyle = amber;
     c.fillRect(403, 17, 104, 112);
     for (let i = 0; i < w; i += 7) {
       c.fillStyle = "#05112c36";
       c.fillRect(i, 0, 2, h);
+      c.fillStyle = "#ffffff42";
+      c.fillRect(i + 2, 0, 1, h);
     }
     c.fillStyle = "#131927";
     c.fillRect(392, 0, 9, h);
     c.fillRect(0, 0, 512, 7);
+    c.fillStyle = "#fffbec9e";
+    c.fillRect(0, 23, w, 5);
+    c.fillRect(0, 99, w, 3);
   });
-  const grille = texture(192, 192, (c) => {
-    c.fillStyle = "#090b10";
-    c.fillRect(0, 0, 192, 192);
-    c.strokeStyle = "#495363";
-    c.lineWidth = 1.4;
-    for (let i = -192; i < 385; i += 17) {
+  const grille = texture(384, 192, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#010209");
+    g.addColorStop(0.76, "#151c28");
+    g.addColorStop(1, "#030611");
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#4c5666";
+    c.lineWidth = 1.8;
+    for (let i = -h; i < w + h; i += 19) {
       c.beginPath();
       c.moveTo(i, 0);
-      c.lineTo(i + 192, 192);
+      c.lineTo(i + h, h);
       c.moveTo(i, 0);
-      c.lineTo(i - 192, 192);
+      c.lineTo(i - h, h);
       c.stroke();
     }
   });
   const mesh = basic(0xffffff, { map: grille });
   const lamp = basic(0xffffff, { map: lamps });
   for (let d of [-1, 1]) {
-    surface(body, mesh, 24, 8, (u, t) =>
-      endPos(d * (0.005 + 0.4 * u), 0.532 + t * 0.13, false, 0.012),
+    surface(body, mesh, 14, 5, (u, t) =>
+      endPos(d * (0.369 + 0.037 * t) * u, 0.532 + t * 0.13, false, 0.012),
     );
-    surface(body, lamp, 32, 12, (u, t) =>
-      endPos(d * (0.41 + u * 0.561), 0.532 + t * 0.125 + 0.01 * u, false, 0.02),
-    );
-    for (let t of [0, 1])
-      bead(body, gun, 0.005, 26, (u) =>
-        endPos(
-          d * (0.41 + u * 0.561),
-          0.532 + t * 0.125 + 0.01 * u,
-          false,
-          0.023,
-        ),
+    const headlight = (u, t) =>
+      endPos(
+        d * mix(0.384 + 0.033 * t, 0.972, u),
+        0.532 + t * 0.124 + 0.016 * u,
+        false,
+        0.02 + 0.008 * sin(PI * t),
       );
-    surface(body, mesh, 24, 9, (u, t) =>
-      endPos(d * (0.554 + u * 0.324), 0.241 + t * 0.221, false, 0.017),
-    );
-    let center = endPos(d * 0.705, 0.359, false, 0.042);
-    for (let [r, m, z] of [
-      [0.092, black, 0],
-      [0.078, bright, -0.003],
-      [0.065, gun, -0.004],
-      [0.056, basic(0xcbddee), -0.005],
-    ]) {
-      let o = part(
-        body,
-        new T.CircleGeometry(r, 28),
-        m,
-        center[0],
-        center[1],
-        center[2] + z,
+    panel(surface(body, lamp, 32, 8, headlight), 0, 0, 512 / 672, 1);
+    for (let t of [0, 1]) bead(body, gun, 0.005, 26, (u) => headlight(u, t));
+    for (let u of [0, 1]) bead(body, black, 0.005, 6, (t) => headlight(u, t));
+
+    // Twin trapezoidal ducts with a rolled lip and an inset round driving lamp.
+    const duct = (u, t) =>
+      endPos(
+        d * mix(0.546 + 0.029 * t, 0.902 - 0.026 * t, u),
+        0.22 + t * 0.246 + 0.016 * u,
+        false,
+        0.017,
       );
-      o.rotation.y = PI - d * 0.29;
+    surface(body, mesh, 17, 5, duct);
+    for (const edge of [0, 1]) {
+      bead(body, gun, 0.009, 14, (u) => duct(u, edge));
+      bead(body, gun, 0.009, 8, (t) => duct(edge, t));
     }
+    const center = endPos(d * 0.712, 0.35, false, 0.042);
+    const angle = PI - d * 0.29;
+    for (const [r, thickness, mat] of [
+      [0.085, 0.015, black],
+      [0.078, 0.009, alloy],
+      [0.065, 0.005, bright],
+    ]) {
+      part(
+        body,
+        new T.TorusGeometry(r, thickness, 6, 28),
+        mat,
+        ...center,
+      ).rotation.y = angle;
+    }
+    const fog = part(body, new T.CircleGeometry(0.068, 28), lamp, ...center);
+    fog.rotation.y = angle;
+    panel(fog, 518 / 672, 0, 148 / 672, 1);
     surface(body, mesh, 12, 10, (u, t) => {
       const z = -1.74 + t * 0.37,
         x = (0.079 + u * 0.297) * d;
@@ -1114,29 +1346,25 @@ function noseTrim(body, P) {
       return [x * d, top(z) + 0.025 - 0.024 * (x / 0.86) ** 2, z];
     });
   }
-  surface(body, black, 28, 8, (u, t) =>
-    endPos((u - 0.5) * 1.02, 0.241 + t * 0.204, false, 0.011),
-  );
-  for (let j = 0; j < 8; j++)
-    bead(body, gun, 0.005, 20, (t) =>
-      endPos((t - 0.5) * 0.99, 0.258 + j * 0.024, false, 0.019),
-    );
-  for (let j = 0; j < 3; j++) {
-    let o = polygon(
-      body,
-      phong(0xdd1122),
-      [
-        [0, 0.002],
-        [-0.013, 0.025],
-        [0, 0.048],
-        [0.013, 0.025],
-      ],
-      0.007,
-      0.001,
-    );
-    o.position.set(0, 0.59, -2.181);
-    o.rotation.z = (j * 2 * PI) / 3;
+  const intake = (u, t) =>
+    endPos((u - 0.5) * (0.958 + t * 0.113), 0.226 + t * 0.236, false, 0.013);
+  surface(body, black, 18, 6, intake);
+  for (const edge of [0, 1]) {
+    bead(body, gun, 0.008, 14, (u) => intake(u, edge));
+    bead(body, gun, 0.01, 8, (t) => intake(edge, t));
   }
+  // Fins of the front-mounted intercooler, behind its two dark retaining bands.
+  for (let j = 0; j < 12; j++) {
+    const y = 0.243 + j * 0.018;
+    surface(body, alloy, 12, 1, (u, v) =>
+      endPos((u - 0.5) * 0.88, y + 0.006 * v, false, 0.017),
+    );
+  }
+  for (const d of [-1, 1])
+    surface(body, gun, 1, 8, (u, v) =>
+      endPos(d * (0.242 + 0.029 * u), 0.234 + 0.217 * v, false, 0.023),
+    );
+  diamonds(body, P.badge, 0.59, -2.181);
   bead(body, black, 0.013, 38, (t) => endPos(t * 2 - 1, 0.141, false, 0.012));
 }
 function lightRig(root, body, halo) {
@@ -1146,6 +1374,7 @@ function lightRig(root, body, halo) {
       map,
       transparent: true,
       depthWrite: false,
+      forceSinglePass: true,
       blending: add ? T.AdditiveBlending : T.NormalBlending,
     });
     let o = part(root, new T.PlaneGeometry(w, l), m, x, add ? 0.035 : 0.024, z);
@@ -1174,7 +1403,13 @@ function lightRig(root, body, halo) {
     const trail = lamp.clone();
     trail.material = lamp.material.clone();
     trail.position.z += 0.034;
-    body.add(lamp, trail);
+    const front = lamp.clone();
+    front.material = lamp.material.clone();
+    front.material.color.set(0xb1d9ff);
+    front.material.opacity = 0.56;
+    front.position.set(d * 0.508, 0.609, -2.19);
+    front.scale.set(0.97, 0.46, 1);
+    body.add(lamp, trail, front);
     flares.push({
       d,
       lamp,
@@ -1184,21 +1419,27 @@ function lightRig(root, body, halo) {
   }
   return (brake, slip) => {
     for (let { d, lamp, trail, pool } of flares) {
-      lamp.material.opacity = brake ? 1.57 : 0.68;
+      lamp.material.opacity = brake ? 1.28 : 0.43;
       trail.scale.set(1.12 + 2.44 * abs(slip), 0.104, 1);
       trail.position.x = d * 0.62 + 0.54 * slip;
-      trail.material.opacity = brake ? 1.2 : 0.58;
+      trail.material.opacity = brake ? 1.04 : 0.46;
       pool.opacity = brake ? 1.07 : 0.45;
     }
   };
 }
-export function evolution(rival, halo, sky) {
+export function evolution(rival, halo, sky, weather) {
   const root = new T.Group(),
     body = group(root);
   root.name = rival ? "Evolution VI • rival" : "Evolution VI • CP9A";
   const P = {
-    paint: enamel(rival ? 0x2155c8 : 0xe9efff, sky, rival ? 0.41 : 0.39),
-    glass: enamel(0x0b1730, sky, 0.71, true),
+    paint: enamel(
+      rival ? 0x2155c8 : 0xe9efff,
+      sky,
+      rival ? 0.41 : 0.39,
+      "paint",
+      weather,
+    ),
+    glass: enamel(0x081222, sky, 0.58, "glass", weather),
     gun: phong(0x343c50),
     rubber: phong(0x141623, 0x151a21, 14),
     black: phong(0x080b13, 0x121423),
@@ -1206,12 +1447,14 @@ export function evolution(rival, halo, sky) {
     bronze: phong(0x996333, 0xffcf8c, 42),
     bright: enamel(0xc5d2de, sky, 0.68),
     caliper: phong(0xc42522),
+    badge: phong(0xdb1427, 0xff8a72),
   };
   const stopLamp = { value: 0 },
+    lens = tailLights(stopLamp),
     wheels = hubs(root, P);
   shell(body, P);
-  wing(body, P);
-  tail(body, P, rival, stopLamp);
+  wing(body, P, lens);
+  tail(body, P, rival, lens);
   noseTrim(body, P);
   batch(body);
   const light = lightRig(root, body, halo);

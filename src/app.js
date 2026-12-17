@@ -18,16 +18,21 @@ import { createEngine } from "./engine.js";
 import { createSkid } from "./skid.js";
 import { deck, cue } from "./music.js";
 import { createScene } from "./scene.js";
+import { signText } from "./iroha.js";
 import {
   at,
-  ends,
-  length,
+  difficultyFor,
+  exitBoostDuration,
+  rivalLevels,
+  trackFor,
   nextTurn,
   initial,
   tick,
   clamp,
 } from "./model.js";
 const $ = (id) => document.getElementById(id);
+// Canvas road signs are drawn once, before any kana appear in the DOM.
+const signFont = document.fonts.load('800 48px "Noto Sans TC"', signText).catch(() => {});
 const steering = bindSteering($("steering"));
 const pad = createController(navigator);
 const deadZones = [0.06, 0.12, 0.2, 0.3];
@@ -43,8 +48,9 @@ const icons = {
   gear: "M10 2h4l.7 2.5 2 .9L19 4.2 21.8 7l-1.2 2.3.9 2L23 12v2l-2.2 1-.9 2 .8 2-2.7 2.5-2.6-1-1.4.5-.5 1.5h-4L9 20.4l-2-.9-2.1.9L2.2 18l1.2-2.6L2.5 13 1 12.5v-3L3.3 9l.8-1.6L3 5.5 6 3.2l2 1.2 1.5-.5z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
   full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
   rain: "M7 15a4 4 0 1 1 .2-8 6 6 0 0 1 11.4 1A3.5 3.5 0 0 1 18 15M9 13l-3 7m8-7-3 7m8-3-2 4",
-  descent: "M3 5l17 12m-9 0h9V8M3 13v7h10Z",
-  climb: "M3 17 20 5m-9 0h9v9M11 20h10v-7Z",
+  descent: "M2 3h7l9 9 4-4v13H9l5-5ZM2 10l9 9H7l-5-5Z",
+  climb: "M2 21h7l9-9 4 4V3H9l5 5ZM2 14l9-9H7l-5 5Z",
+  reverse: "M3 21V10a8 8 0 0 1 16 0v2h4l-6.5 8L10 12h4v-2a3 3 0 0 0-6 0v11Z",
   moon: "M20.8 13.3A9 9 0 0 1 10.7 3.2 9 9 0 1 0 20.8 13.3Z",
   flag: "M4 22V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0M4 8.5q4-2 8 0t8 0M9 2.3v10.9M15 4v10.8",
   double: "m5 6 6 6-6 6m8-12 6 6-6 6",
@@ -60,19 +66,23 @@ const icons = {
   battle: "M4 20V4m16 16V4M5 4l9 4-9 4m14-2-7 4 7 4",
 };
 const icon = (k) =>
-  '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+  '<svg aria-hidden="true" viewBox="0 0 24 24"' +
+  (["descent", "climb", "reverse"].includes(k) ? ' class="grade-arrow"' : '') +
+  '><path d="' +
   icons[k] +
   '"/></svg>';
 document
   .querySelectorAll("[data-i]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.i)));
 let opts = {
+  track: "haruna",
   ae86: true,
   uphill: false,
   rain: false,
   music: true,
   sound: true,
   battle: false,
+  difficulty: "normal",
   manual: false,
   autoGas: false,
   deadZone: 0.12,
@@ -87,6 +97,8 @@ let opts = {
 try {
   Object.assign(opts, JSON.parse(localStorage.getItem("touge-v1")));
 } catch {}
+opts.track = trackFor(opts).id;
+opts.difficulty = difficultyFor(opts.difficulty);
 opts.name = driverName(opts.name);
 if (!deadZones.includes(opts.deadZone)) opts.deadZone = 0.12;
 if (![0, 1, 2, 3].includes(opts.avatar)) opts.avatar = 0;
@@ -111,7 +123,8 @@ autoGas.onclick = () => {
 coarsePointer.addEventListener("change", syncAutoGas);
 syncAutoGas();
 const record = () => courseKey(opts);
-const direction = (course) => course.uphill ? "上坡" : "下坡";
+const direction = (course) =>
+  !course.uphill ? "下坡" : course.track === "iroha" ? "逆走" : "上坡";
 const conditions = (course) =>
   direction(course) + "・" + (course.rain ? "雨" : "晴") + "・夜";
 const fmt = (t) =>
@@ -227,7 +240,7 @@ function volume() {
   );
   // A short rush of air at each reflector post, strongest beside the rail.
   const nearRail = run && opts.sound && !p.hit ? clamp((Math.abs(p.w) - 3) / 1.4, 0, 1) : 0;
-  const post = nearRail ? Math.max(0, Math.cos((p.uphill ? length - p.s : p.s) * Math.PI / 6)) ** 4 : 0;
+  const post = nearRail ? Math.max(0, Math.cos((p.uphill ? trackFor(p).length - p.s : p.s) * Math.PI / 6)) ** 4 : 0;
   railWind.gain.setTargetAtTime(nearRail * rush * post * 0.33, n, 0.032);
   const wet = run && p.rain && opts.sound;
   rainNoise.gain.setTargetAtTime(wet ? 0.085 : 0, n, 0.045);
@@ -302,18 +315,51 @@ function reaction(event) {
   $("quipLine").textContent = nextLine(opts.avatar, event);
   hideQuipAt = elapsed + 1.25;
 }
+function setCondition(button, title, glyph, name, code) {
+  button.setAttribute("aria-label", title + "，目前" + name);
+  button.innerHTML = icon(glyph) + "<span>" + name + "<small>" + code + "</small></span>" + icon("switch");
+}
+const levels = Object.keys(rivalLevels);
+const levelButtons = levels.map((level, index) => {
+  const button = document.createElement("button");
+  button.dataset.difficulty = level;
+  button.textContent = rivalLevels[level].label;
+  button.onclick = () => {
+    opts.difficulty = level;
+    refresh();
+    initAudio();
+    ping(520 + index * 150);
+  };
+  $("difficulty").append(button);
+  return button;
+});
+function levelIndex(step = 0) {
+  return (levels.indexOf(opts.difficulty) + step + levels.length) % levels.length;
+}
 function refresh() {
+  const track = trackFor(opts), iroha = track.id === "iroha";
   const label = direction(opts);
-  $("summit").textContent = label;
-  $("courseName").textContent = document.querySelector(".boot-course").textContent =
-    "HARUNA " + (opts.uphill ? "HILL CLIMB" : "DOWNHILL");
-  $("routeLabel").innerHTML = icon(opts.uphill ? "climb" : "descent") + label;
-  $("skyLabel").innerHTML = icon(opts.rain ? "rain" : "moon") + (opts.rain ? "雨夜" : "晴夜");
+  const grade = !opts.uphill ? "DOWNHILL" : iroha ? "REVERSE" : "HILL CLIMB";
+  const summary = track.name + "・" + conditions(opts);
+  document.title = track.name + "｜TOUGE RUSH";
+  $("home").classList.toggle("iroha", iroha);
+  $("harunaTitle").hidden = iroha;
+  $("irohaTitle").toggleAttribute("hidden", !iroha);
+  $("mapTitle").textContent = track.name;
+  $("course").setAttribute("aria-label", "賽道選擇 " + summary);
+  if ($("courseStatus").textContent !== summary) $("courseStatus").textContent = summary;
+  $("courseName").textContent = track.english;
+  $("courseKm").textContent = (track.length / 1000).toFixed(1) + " km";
+  document.querySelector(".boot-course").textContent = track.english + " " + grade;
+  const arrow = !opts.uphill ? "descent" : iroha ? "reverse" : "climb";
+  setCondition($("routeLabel"), "切換方向", arrow, label, grade);
+  setCondition($("skyLabel"), "切換天候", opts.rain ? "rain" : "moon",
+    opts.rain ? "雨夜" : "晴夜", opts.rain ? "WET" : "DRY");
   $("home").classList.toggle("rainy", opts.rain);
-  $("introCourse").textContent = "榛名山・" + conditions(opts);
+  $("introCourse").textContent = summary;
   $("routeHud").textContent = label + (opts.rain ? " 雨" : " 晴");
   setDriver(document.body, opts.name, opts.avatar);
-  $("raceType").textContent = opts.battle ? "雙車追走" : "計時挑戰";
+  $("raceType").textContent = opts.battle ? "雙車追走・" + rivalLevels[opts.difficulty].label : "計時挑戰";
   musicIcon();
   previewUI();
   $("home").classList.toggle("trueno", opts.ae86);
@@ -326,6 +372,9 @@ function refresh() {
   $("sound").setAttribute("aria-pressed", opts.sound);
   $("timeAttack").setAttribute("aria-pressed", !opts.battle);
   $("mode").setAttribute("aria-pressed", opts.battle);
+  $("difficulty").hidden = !opts.battle;
+  for (const button of levelButtons)
+    button.setAttribute("aria-pressed", button.dataset.difficulty === opts.difficulty);
   $("auto").setAttribute("aria-pressed", !opts.manual);
   $("manual").setAttribute("aria-pressed", opts.manual);
   $("hud").classList.toggle("duel", opts.battle);
@@ -502,50 +551,112 @@ $("profile").onclick = () => {
   updatePreview();
   choices.children[avatar].focus({ preventScroll: true });
 };
-$("course").onclick = async () => {
+// Home switches apply immediately. The course dialog keeps a separate draft.
+const trackOrder = Array.from($("courseSelect").content.querySelectorAll("[data-track]"),
+  button => button.dataset.track);
+function switchTrack(step) {
+  const index = trackOrder.indexOf(opts.track);
+  opts.track = trackOrder[(index + step + trackOrder.length) % trackOrder.length];
+  refresh();
+  initAudio();
+  ping(step > 0 ? 820 : 640);
+  if (!reduceMotion.matches) {
+    $("course").querySelector(".course-art").animate([
+      { transform: `translateX(${step * 7}%)`, opacity: 0.42, filter: "brightness(2)" },
+      { transform: "translateX(0)", opacity: 1, filter: "brightness(1)" },
+    ], { duration: 195, easing: "cubic-bezier(.15,.78,.32,1)" });
+  }
+}
+$("prevCourse").onclick = () => switchTrack(-1);
+$("nextCourse").onclick = () => switchTrack(1);
+for (const [id, key] of [["routeLabel", "uphill"], ["skyLabel", "rain"]]) {
+  $(id).onclick = () => {
+    opts[key] = !opts[key];
+    refresh();
+    initAudio();
+    ping(opts[key] ? 760 : 590);
+  };
+}
+let swipe, swiped = false;
+$("course").onpointerdown = e => {
+  if (!e.isPrimary || e.button !== 0) return;
+  swiped = false;
+  swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  e.currentTarget.setPointerCapture(e.pointerId);
+};
+$("course").onpointerup = e => {
+  if (swipe?.id !== e.pointerId) return;
+  const dx = e.clientX - swipe.x;
+  const dy = e.clientY - swipe.y;
+  swipe = null;
+  swiped = Math.max(Math.abs(dx), Math.abs(dy)) > 32;
+  if (swiped && Math.abs(dx) > Math.abs(dy) * 1.5) switchTrack(dx < 0 ? 1 : -1);
+};
+$("course").onpointercancel = () => { swipe = null; };
+$("course").onclick = async (event) => {
+  if (swiped && event?.detail) return;
   const draft = { ...opts };
   modal("賽道選擇", "COURSE SELECT", $("courseSelect").innerHTML);
   panel.className = "course-select";
   const canvas = $("coursePreview");
-  const choices = panel.querySelectorAll(".conditions button");
-  const option = b => ("rain" in b.dataset ? "rain" : "uphill");
+  const choices = panel.querySelectorAll('[role="group"] button');
+  const option = b => "track" in b.dataset ? "track" : "rain" in b.dataset ? "rain" : "uphill";
+  const value = (b, key) => key === "track" ? b.dataset.track : b.dataset[key] === "1";
   panel.querySelectorAll("[data-i]").forEach((el) => el.innerHTML = icon(el.dataset.i));
   let model, ready = false;
   function show() {
+    const track = trackFor(draft), iroha = track.id === "iroha";
     for (const b of choices) {
       const key = option(b);
-      b.setAttribute("aria-pressed", Number(b.dataset[key]) === +draft[key]);
+      b.setAttribute("aria-pressed", value(b, key) === draft[key]);
     }
+    $("location").textContent = iroha ? "栃木・日光" : "群馬・榛名";
+    $("returnIcon").innerHTML = icon(iroha ? "reverse" : "climb");
+    $("returnLabel").textContent = iroha ? "逆走" : "上坡";
+    $("returnCode").textContent = iroha ? "REV" : "HC";
+    $("routeLength").textContent = (track.length / 1000).toFixed(1);
+    $("turnCount").textContent = track.turns.length;
+    $("routeMap").setAttribute("aria-label", track.name + direction(draft) + "路線圖");
     $("courseBest").textContent = fmt(opts.bests[courseKey(draft)]);
     $("condition").textContent = conditions(draft);
-    $("courseAdvice").textContent = draft.rain
-      ? "濕地抓地力降低，提早煞車，出彎時漸進補油。"
-      : draft.uphill
-        ? "上坡加速較慢，連續髮夾彎在第 2 區段。"
-        : "下坡車速容易攀升，連續髮夾彎在第 3 區段。";
+    const section = draft.uphill ? 2 : 3;
+    $("courseAdvice").textContent = iroha
+      ? `第 ${section} 區段連續 9 彎，` + (draft.rain ? "濕地提早煞車，出彎緩補油。" : "先收油再切入髮夾彎。")
+      : draft.rain
+        ? "濕地抓地力降低，提早煞車，出彎時漸進補油。"
+        : `第 ${section} 區段連續髮夾彎，` + (draft.uphill ? "上坡出彎提早補油。" : "下坡入彎前先減速。");
     routeMap($("routeMap"), draft);
-    if (ready) {
-      const car = initial(draft.ae86, draft);
-      car.s = draft.uphill ? 174 : 199;
-      car.v = 25;
-      draw.select(model, false, draft);
-      draw(car, 0, false, 0);
-      canvas.width = $("game").width;
-      canvas.height = $("game").height;
-      canvas.getContext("2d").drawImage($("game"), 0, 0);
-    }
+    if (ready) preview();
+  }
+  function preview() {
+    if (!panel.open || !canvas.isConnected) return;
+    const car = initial(draft.ae86, draft);
+    car.s = trackFor(draft).preview[+draft.uphill];
+    car.v = 25;
+    const game = $("game");
+    // A short, wide photo crops the chase view. Widen the lens to keep
+    // both the rear bumper and the tops of the bridges inside the frame.
+    const visible = (game.width / game.height) * (canvas.clientHeight / canvas.clientWidth);
+    const zoom = game.width < game.height ? 0.82 : clamp(1.45 * visible, 0.6, 1);
+    draw.select(model, false, draft);
+    draw(car, 0, false, 0, null, zoom);
+    canvas.width = game.width;
+    canvas.height = game.height;
+    canvas.getContext("2d").drawImage(game, 0, 0);
   }
   for (const b of choices) {
     b.onclick = () => {
       initAudio();
       ping(680);
       const key = option(b);
-      draft[key] = b.dataset[key] === "1";
+      if (draft[key] === value(b, key)) return;
+      draft[key] = value(b, key);
       show();
     };
   }
   $("applyCourse").onclick = () => {
     initAudio();
+    opts.track = draft.track;
     opts.uphill = draft.uphill;
     opts.rain = draft.rain;
     refresh();
@@ -554,23 +665,40 @@ $("course").onclick = async () => {
     $("start").focus({ preventScroll: true });
   };
   show();
-  panel.querySelector('[data-uphill][aria-pressed="true"]').focus();
+  panel.querySelector('[data-track][aria-pressed="true"]').focus();
   try {
     if (draft.ae86) model = await loadTrueno();
-    await $("sky").decode();
+    await Promise.all([$("sky").decode(), document.fonts.ready, signFont]);
     if (!panel.open || !canvas.isConnected) return;
     draw ??= createScene($("game"), reduceMotion);
     ready = true;
     show();
+    window.addEventListener("resize", preview);
+    panel.addEventListener("close", () => window.removeEventListener("resize", preview), { once: true });
   } catch (error) {
     console.error("Course preview unavailable", error);
     canvas.hidden = true;
   }
 };
+function moveCourse(horizontal, step) {
+  const rows = [...panel.querySelectorAll('[role="group"]'), $("applyCourse")];
+  const row = rows.findIndex(item => item.contains(document.activeElement));
+  if (horizontal && row >= 0 && row < rows.length - 1) {
+    const buttons = [...rows[row].querySelectorAll("button")];
+    const index = buttons.indexOf(document.activeElement);
+    const next = buttons[(index + step + buttons.length) % buttons.length];
+    next.focus();
+    next.click();
+  } else {
+    const next = rows[row < 0 ? 0 : (row + step + rows.length) % rows.length];
+    (next.querySelector('[aria-pressed="true"]') || next).focus();
+  }
+}
 function settings() {
   let options = [
     ["變速箱", "manual", opts.manual ? "手排 MT" : "自排 AT"],
     ["轉向輔助", "assist", opts.assist ? "開啟" : "低輔助"],
+    ["追走對手強度", "difficulty", rivalLevels[opts.difficulty].label],
     ["起始視角", "view", views[opts.view]],
     ["背景音樂", "music", opts.music ? "開啟" : "關閉"],
     ["總音效", "sound", opts.sound ? "開啟" : "關閉"],
@@ -578,12 +706,13 @@ function settings() {
   modal(
     "遊戲設定",
     "SETTINGS",
-    `<p>點選各項即可切換。最佳成績依路線、天候、車輛、賽制、變速箱與轉向輔助分開儲存。</p>
+    `<p>點選各項即可切換。對手強度只影響雙車追走，各強度的最佳成績分開儲存。</p>
     <button id="padSetup" class="option split">手把設定<span id="padStatus"></span></button>`,
     options.map(([n, k, v]) => [
       n + "<span>‹　" + v + "　›</span>",
       () => {
         if (k === "sound") toggleSound();
+        else if (k === "difficulty") opts.difficulty = levels[levelIndex(1)];
         else opts[k] = k === "view" ? (opts.view + 1) % 3 : !opts[k];
         refresh();
         settings();
@@ -670,13 +799,15 @@ function controllerSettings() {
 }
 const row = (a, b) => '<div class="row">' + a + "<b>" + b + "</b></div>";
 function help() {
+  const track = trackFor(opts);
   modal(
     "操作說明",
     "HOW TO PLAY",
     row("Xbox ／ PS 手把", "遊戲設定 → 手把設定") +
       row("編輯玩家字卡", "主畫面按 P") +
       row("賽中音樂開關", "M") +
-      row("路線與天候", "主畫面按 R") +
+      row("賽道、方向與天候", "主畫面按 R") +
+      row("追走對手強度", "選到強度列後按 ← →") +
       row("主畫面選車", "V　AE86 / EVO VI") +
       row("切換變速箱", "T　自排 / 手排") +
       row("油門 ／ 煞車", "↑ ↓　W S") +
@@ -684,7 +815,11 @@ function help() {
       row("手煞車", "SPACE") +
       row("降檔 ／ 升檔（手排）", "Q ／ E") +
       row("切換視角 ／ 暫停", "C ／ ESC") +
-      "<p>手機在左下方左右拖曳轉向，拖得越遠轉得越多，放開回正。右手可同時踩踏板，手排用 ＋／− 換檔。</p><p>進彎前減速，轉向時輕點手煞車讓車尾滑出。放開手煞車並反打方向，再補油出彎。</p><p>主畫面按左右鍵切換賽制，按 Enter 開始。倒數歸零前通過三個檢查點，每次加 65 秒。計時挑戰比最短完賽時間，雙車追走還需搶先對手抵達終點。</p>",
+      "<p>手機在左下方左右拖曳轉向，拖得越遠轉得越多，放開回正。右手可同時踩踏板，手排用 ＋／− 換檔。</p>" +
+      `<p>進彎前減速，轉向時輕點手煞車。甩尾後回正車身，乾淨補油出彎可獲得最多 ${exitBoostDuration} 秒的 BOOST。</p>` +
+      "<p>追走時，標準和困難對手會搶先封線。先引他守一邊，再換到另一側超車。</p>" +
+      "<p>點山名兩旁的箭頭或左右滑動山名即可換山。點下方按鍵切換方向和天候。點山名或按 R 查看路線圖，用上下鍵移動、左右鍵切換，按 Enter 確定。</p>" +
+      `<p>${track.name}起始 ${track.startTime} 秒，通過三個檢查點各加 ${track.bonus} 秒。計時挑戰比最短完賽時間，雙車追走還需搶先對手抵達終點。</p>`,
     [["知道了", () => back(), "action"]],
     state === "paused" ? pauseMenu : () => panel.close(),
   );
@@ -737,9 +872,7 @@ async function start() {
         return;
       }
     }
-    await $("sky")
-      .decode()
-      .catch(() => {});
+    await Promise.all([$("sky").decode().catch(() => {}), signFont]);
     draw ??= createScene($("game"), reduceMotion);
     draw.select(carModel, opts.battle, opts);
   } catch (e) {
@@ -760,7 +893,7 @@ async function start() {
   p.view = opts.view;
   rush = 0;
   elapsed = 0;
-  left = 76;
+  left = trackFor(p).startTime;
   cp = 0;
   splits = [];
   previousSplits = opts.bestSplits[record()];
@@ -849,6 +982,7 @@ function finish(reason) {
   } else showResult(reason, best);
 }
 function showResult(reason, best) {
+  const track = trackFor(p);
   const win = reason === "finish";
   let title = win
     ? opts.battle
@@ -859,11 +993,12 @@ function showResult(reason, best) {
       : "對手先抵達";
   let html =
     '<div class="finisher"><span class="portrait"></span><b data-name></b><small>Lv. <i data-level></i></small></div>' +
-    row("榛名山", conditions(p)) +
+    row(track.name, conditions(p)) +
+    (opts.battle ? row("對手強度", rivalLevels[p.difficulty].label) : "") +
     row("總時間", fmt(elapsed)) +
     row("最高速度", Math.round(p.max * 3.6) + " km/h") +
     row("甩尾距離", Math.floor(p.dist) + " m") +
-    row("完成距離", Math.min(5200, Math.floor(p.s)) + " / 5200 m");
+    row("完成距離", Math.min(track.length, Math.floor(p.s)) + " / " + track.length + " m");
   splits.forEach(
     (t, i) => (html += row("區段 0" + (i + 1), fmt(t - (splits[i - 1] || 0)))),
   );
@@ -926,7 +1061,10 @@ function moveFocus(step) {
     ? [...panel.querySelectorAll("button:not(.close):not(:disabled)")]
     : [
         $("course"),
+        $("routeLabel"),
+        $("skyLabel"),
         $(opts.battle ? "mode" : "timeAttack"),
+        ...(opts.battle ? [levelButtons[levelIndex()]] : []),
         $("start"),
         $(opts.manual ? "manual" : "auto"),
         $("vehicle"),
@@ -937,12 +1075,22 @@ function moveFocus(step) {
         $("preview"),
       ];
   if (!items.length) return;
-  const index = items.indexOf(document.activeElement);
+  const focus = document.activeElement;
+  const current = $("trackPicker").contains(focus) ? $("course")
+    : $("difficulty").contains(focus) ? levelButtons[levelIndex()] : focus;
+  const index = items.indexOf(current);
   items[index < 0 ? 0 : (index + step + items.length) % items.length].focus();
 }
 function chooseSide(right) {
-  if (document.activeElement === $("vehicle")) $("vehicle").click();
-  else if ($("gearbox").contains(document.activeElement)) {
+  const focus = document.activeElement;
+  if ($("trackPicker").contains(focus)) switchTrack(right ? 1 : -1);
+  else if (focus === $("routeLabel") || focus === $("skyLabel")) focus.click();
+  else if ($("difficulty").contains(focus)) {
+    const button = levelButtons[levelIndex(right ? 1 : -1)];
+    button.click();
+    button.focus();
+  } else if (focus === $("vehicle")) $("vehicle").click();
+  else if ($("gearbox").contains(focus)) {
     selectTransmission(right);
     $(opts.manual ? "manual" : "auto").focus();
   } else {
@@ -968,7 +1116,12 @@ function pollController() {
     const focus = document.activeElement;
     if (panel.open) {
       if (b.back || b.menu) back();
-      else if (b.confirm && panel.contains(focus)) focus.click();
+      else if (panel.classList.contains("course-select")) {
+        if (b.confirm && panel.contains(focus))
+          (focus.matches('[aria-pressed="true"]') ? $("applyCourse") : focus).click();
+        else if (b.left || b.right) moveCourse(true, b.left ? -1 : 1);
+        else if (b.up || b.down) moveCourse(false, b.up ? -1 : 1);
+      } else if (b.confirm && panel.contains(focus)) focus.click();
       else if (b.up || b.left) moveFocus(-1);
       else if (b.down || b.right) moveFocus(1);
     } else if (b.menu) start();
@@ -980,7 +1133,7 @@ function pollController() {
       if (
         $("home").contains(focus) &&
         focus.tagName === "BUTTON" &&
-        !focus.closest(".modes")
+        !focus.closest('.modes, #difficulty [aria-pressed="true"]')
       )
         focus.click();
       else start();
@@ -1000,9 +1153,15 @@ window.addEventListener(
   true,
 );
 window.addEventListener("keydown", (e) => {
-  if (panel.open && panel.classList.contains("course-select") && e.key.startsWith("Arrow")) {
-    e.preventDefault();
-    moveFocus(e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1);
+  if (panel.open && panel.classList.contains("course-select")) {
+    if (e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      if (!e.repeat) moveCourse(e.key === "ArrowLeft" || e.key === "ArrowRight",
+        e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1);
+    } else if (e.key === "Enter" && document.activeElement.matches('[aria-pressed="true"]')) {
+      e.preventDefault();
+      if (!e.repeat) $("applyCourse").click();
+    }
     return;
   }
   if (panel.open || !$("boot").hidden) return;
@@ -1023,7 +1182,7 @@ window.addEventListener("keydown", (e) => {
     if (
       k === "Enter" &&
       (document.activeElement.tagName !== "BUTTON" ||
-        document.activeElement.closest(".modes"))
+        document.activeElement.closest('.modes, #difficulty [aria-pressed="true"]'))
     ) {
       e.preventDefault();
       start();
@@ -1087,6 +1246,7 @@ for (let b of document.querySelectorAll("[data-key]")) {
   b.oncontextmenu = (e) => e.preventDefault();
 }
 function map() {
+  const { length, ends } = trackFor(p);
   const c = $("map").getContext("2d"),
     q = at(p.s, p);
   const proj = (s, w = 0) => {
@@ -1223,6 +1383,7 @@ function loop(now) {
     return;
   }
   if (state !== "race") return;
+  const { length, ends, bonus } = trackFor(p);
   accum += dt;
   const step = 1 / 120,
     input = control();
@@ -1248,16 +1409,17 @@ function loop(now) {
     if (p.s >= ends[cp]) {
       splits.push(elapsed);
       cp++;
-      if (cp === 4) {
+      if (cp === ends.length) {
         finish("finish");
         break;
       }
-      left += 65;
+      left += bonus;
       $("notice").className = "pass";
       flash(
         $("notice"),
         "CP" + cp,
         fmt(splits[cp - 1] - (splits[cp - 2] || 0)),
+        p,
       );
       msg = 1.95;
       effect("pass");

@@ -1,4 +1,4 @@
-import { clamp, ends, length, limit } from "./model.js";
+import { clamp, limit, trackFor } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 const polar = (deg, r) => {
@@ -93,7 +93,7 @@ function startSignal(value, type) {
   </div>`;
 }
 
-export function flash(el, value, split) {
+export function flash(el, value, split, course) {
   if (el.dataset.id === String(value) && (!value || el.hasChildNodes())) return;
   el.dataset.id = value;
   if (!value) {
@@ -113,7 +113,7 @@ export function flash(el, value, split) {
   }
   const word = split ? "CHECK POINT" : value;
   const sub = split
-    ? `<small>區段 ${value.slice(-1)}　${split}　<b>+65 SEC</b></small>`
+    ? `<small>區段 ${value.slice(-1)}　${split}　<b>+${trackFor(course).bonus} SEC</b></small>`
     : "";
   el.innerHTML = `<div class="cut ${type}"><strong>${word}</strong>${sub}</div>`;
 }
@@ -134,12 +134,14 @@ export function splitDelta(splits, bestSplits) {
 }
 
 export function courseProgress(p, cp, battle) {
+  const { length, ends, id } = trackFor(p);
   const progress = $("progress");
   $("fill").style.width = (100 * p.s) / length + "%";
   if (battle) $("rivalMark").style.left = (100 * p.op) / length + "%";
 
   const sector = Math.min(cp, ends.length - 1);
-  if (progress.dataset.sector !== String(sector)) {
+  if (progress.dataset.sector !== String(sector) || progress.dataset.track !== id) {
+    progress.dataset.track = id;
     progress.dataset.sector = sector;
     $("sectorIndex").textContent = "0" + (sector + 1);
     progress.querySelectorAll("i").forEach((marker, i) => {
@@ -175,7 +177,7 @@ export function turnSign(t, p) {
   const [s, , angle] = t,
     speed = limit(t, p),
     tight = Math.abs(angle) > 130;
-  const curve = s + "/" + speed;
+  const curve = [s, angle, speed].join("/");
   if (hint.dataset.curve !== curve) {
     const grade = turnGrade(speed);
     hint.dataset.grade = grade;

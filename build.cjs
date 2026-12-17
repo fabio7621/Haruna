@@ -31,11 +31,9 @@ const fs = require("fs"),
   let tc = "../node_modules/@fontsource/noto-sans-tc/",
     chars = [
       ...new Set(
-        html +
-          read("app.js") +
-          read("scene.js") +
-          read("arcade.js") +
-          read("reactions.js"),
+        html + fs.readdirSync(".")
+          .filter(f => f.endsWith(".js") && f !== "test.js")
+          .map(read).join(""),
       ),
     ].filter((x) => x.charCodeAt(0) > 0x3000);
   for (let block of read(tc + "800.css").match(/@font-face[^}]+}/g)) {

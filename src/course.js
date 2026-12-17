@@ -1,46 +1,69 @@
-import { at, ends, length } from "./model.js";
+import { at, difficultyFor, trackFor } from "./model.js";
 
-// Preserve the old keys for a dry downhill run.
+// Keep all time attack and standard duel records on their existing keys.
 export function courseKey(options) {
-  return (options.uphill ? "hc-" : "") +
+  const { id } = trackFor(options);
+  const level = difficultyFor(options.difficulty);
+  return (options.battle && level !== "normal" ? level + "-" : "") +
+    (id === "haruna" ? "" : id + "-") +
+    (options.uphill ? "hc-" : "") +
     (options.rain ? "wet-" : "") +
     (options.ae86 ? "ae86-" : "") +
     [+options.battle, +options.assist, +options.manual].join("");
 }
 
 export function routeMap(canvas, course) {
+  const { length, ends, id } = trackFor(course);
   const ctx = canvas.getContext("2d");
-  const project = (s) => {
-    const { x, z } = at(s, course);
-    return [315 + x * 0.23 + z * 0.022, 480 + z * 0.138];
-  };
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.lineCap = ctx.lineJoin = "round";
+  const { width, height } = canvas;
+  // Fit the same road samples used by the race. Exaggerate lateral travel a
+  // little on the narrow cabinet map to keep hairpins individually legible.
+  const points = [];
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (let s = 0; s < length + 6; s += 6) {
+    const { x, z } = at(Math.min(s, length), course);
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, z);
+    bottom = Math.max(bottom, z);
+    points.push({ x, z });
+  }
+  const project = ({ x, z }) => [
+    width * (.14 + .72 * (x - left) / (right - left)),
+    height * (.107 + .786 * (z - top) / (bottom - top)),
+  ];
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
-  for (let s = 0; s <= length; s += 8) ctx.lineTo(...project(s));
-  for (const [width, color] of [[21, "#050e22"], [12, "#38baff"], [5, "#f5fbff"]]) {
+  for (const pt of points) ctx.lineTo(...project(pt));
+  for (const [line, color] of [[18, "#040b1a"], [12, id === "iroha" ? "#ff7525" : "#30abff"], [5, "#fffbe8"]]) {
     ctx.strokeStyle = color;
-    ctx.lineWidth = width;
+    ctx.lineWidth = line;
     ctx.stroke();
   }
-  ctx.font = "36px race";
+  ctx.font = "italic 800 39px bar, sans-serif";
   ctx.textBaseline = "middle";
   for (const s of [0, ...ends]) {
-    const [x, y] = project(s);
+    const [x, y] = project(at(s, course));
     const end = s === length || !s;
     ctx.beginPath();
-    ctx.arc(x, y, end ? 14 : 9, 0, 2 * Math.PI);
+    ctx.arc(x, y, end ? 15 : 9, 0, 2 * Math.PI);
     ctx.fillStyle = !s ? "#86ff90" : s === length ? "#ff5744" : "#ffdd4a";
     ctx.fill();
     ctx.strokeStyle = "#020a18";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.stroke();
     if (end) {
-      ctx.textAlign = x > 220 ? "right" : "left";
       const label = s ? "FINISH" : "START";
-      const offset = x > 220 ? [x - 24, y] : [x - 10, y - 33];
-      ctx.strokeText(label, ...offset);
-      ctx.fillText(label, ...offset);
+      const rightAlign = x > width / 2;
+      ctx.textAlign = rightAlign ? "right" : "left";
+      ctx.fillStyle = "#f4fbff";
+      const tx = x + (rightAlign ? -27 : 27);
+      // Haruna's upper straight runs horizontally beneath its label.
+      const ty = id === "haruna" && !rightAlign ? y - 34 : y;
+      ctx.strokeText(label, tx, ty);
+      ctx.fillText(label, tx, ty);
     }
   }
 }

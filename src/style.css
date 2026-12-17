@@ -103,7 +103,6 @@ svg {
 header,
 footer,
 nav,
-.meta,
 .badge,
 .logo,
 #hBtns {
@@ -168,71 +167,16 @@ main {
   transform: translateY(-50%);
 }
 .title {
-  width: 100%;
+  display: block;
+  width: 82%;
   position: relative;
   transform: rotate(-4deg);
-  margin-left: -3%;
+  margin: 0.5em auto 0.66em;
   filter: drop-shadow(0 4px 4px #01061090);
 }
 .title img {
   width: 100%;
   display: block;
-}
-.title b {
-  position: absolute;
-  right: -4.6%;
-  top: 9%;
-  background: #e22430;
-  color: #fff6e9;
-  writing-mode: vertical-rl;
-  padding: 0.34em 0.12em 0.26em;
-  letter-spacing: 0.11em;
-  font: 900 calc(1.23 * var(--u))/1.17 serif;
-  border-radius: 3px;
-  box-shadow:
-    inset 0 0 0 2px #e62930,
-    inset 0 0 0 3px #ffb4ab;
-  transform: rotate(10deg);
-}
-.english {
-  font: italic calc(1.65 * var(--u))/1.2 race;
-  letter-spacing: 0.19em;
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-  margin-top: calc(0.78 * var(--u));
-  margin-left: 2%;
-  white-space: nowrap;
-}
-.english:before,
-.english:after {
-  content: "";
-  display: block;
-  background: var(--red);
-  width: 2.25em;
-  height: 0.14em;
-  transform: skew(-35deg);
-}
-.english:after {
-  width: 2em;
-}
-.meta {
-  font-size: clamp(13px, calc(1.1 * var(--u)), 24px);
-  gap: 0.57em;
-  color: #dee5f2;
-  margin-top: calc(1.42 * var(--u));
-  margin-left: 2.4%;
-  letter-spacing: 0.07em;
-}
-.meta em {
-  background: #ffffff50;
-  width: 1px;
-  height: 0.93em;
-  margin: 0 0.53em;
-}
-.meta svg {
-  width: 1.16em;
-  height: 1.16em;
 }
 dialog .option,
 .action {
@@ -467,26 +411,10 @@ p {
   main {
     display: contents;
   }
-  .title,
-  .english,
-  .menu,
-  .meta {
+  .menu {
     position: absolute;
     left: var(--pad);
     margin: 0;
-  }
-  .title {
-    width: calc(34 * var(--u));
-    top: 11%;
-  }
-  .english {
-    top: 24.5%;
-    font-size: calc(1.53 * var(--u));
-  }
-  .meta {
-    top: 58.5%;
-    text-shadow: 0 1px 5px #000;
-    font-size: clamp(13px, 1.8vh, 20px);
   }
   .badge {
     font-size: clamp(10px, 2.5vw, 16px);
@@ -648,10 +576,5 @@ p {
       center,
       92% 29%,
       center;
-  }
-  .meta {
-    background: linear-gradient(90deg, #050d1edb 63%, transparent);
-    padding: 0.28em 2em 0.28em 0.44em;
-    top: 57.8%;
   }
 }

@@ -7,19 +7,6 @@
 .logo {
   filter: drop-shadow(1px 2px #05070d);
 }
-#home .english {
-  letter-spacing: 0.17em;
-  filter: drop-shadow(1px 2px #080d18);
-}
-#home .english:after,
-#home .english:before {
-  height: 0.3em;
-  background: repeating-linear-gradient(
-    110deg,
-    #fe2326 0 0.45em,
-    transparent 0.45em 0.58em
-  );
-}
 #home .title {
   filter: drop-shadow(4px 5px #091123) drop-shadow(1px 1px #cd1826);
 }

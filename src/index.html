@@ -25,11 +25,75 @@
 </button><div class="logo"><svg viewBox="0 0 70 38"><path fill="currentColor" d="M0 35 35 3l9 12L56 5l14 30H57L52 19 33 35H20L37 20l-4-5L11 35Z"/></svg>TOUGE<i>RUSH</i></div>
 <nav><button id="sound" aria-label="音效" title="音效"></button><button id="settings" data-i="gear" aria-label="遊戲設定" title="遊戲設定"></button><button id="fullscreen" data-i="full" aria-label="全螢幕" title="全螢幕"></button></nav></header>
 <main>
-<div class="title"><img src="@title@" alt="榛名山"><b id="summit">下坡</b></div>
-<div class="english" id="courseName">HARUNA DOWNHILL</div>
-<button class="meta" id="course" title="選擇路線與天候（R）" aria-haspopup="dialog">
-  <span>賽道選擇</span><b id="routeLabel"></b><em></em><b id="skyLabel"></b><span data-i="double"></span>
-</button>
+<div id="trackPicker" role="group" aria-label="賽道選擇">
+  <svg class="course-defs" width="0" height="0" aria-hidden="true">
+    <defs>
+      <linearGradient id="courseGold" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#fffced"/><stop offset=".42" stop-color="#ffec81"/>
+        <stop offset=".5" stop-color="#ffbd19"/><stop offset=".52" stop-color="#ff8514"/>
+        <stop offset=".88" stop-color="#ffdc39"/><stop offset="1" stop-color="#fff9b6"/>
+      </linearGradient>
+      <g id="courseArrow" stroke-linejoin="miter">
+        <path d="M4 8H19L36 30 19 52H4L18 30Z" fill="#df6616" stroke="#090d21" stroke-width="5"/>
+        <path d="M4 6H18L35 28 18 50H4L18 28Z" fill="url(#courseGold)" stroke="#fff9be" stroke-width="1.6"/>
+        <path d="M1 17 10 28 1 39 5 28Z" fill="#ffe363" stroke="none"/>
+        <path d="M5 6H18L35 28 17 10Z" fill="#fff" stroke="none"/>
+      </g>
+    </defs>
+  </svg>
+  <button id="course" title="開啟賽道選擇（R）" aria-haspopup="dialog">
+    <span class="mode-title">賽道選擇<span>COURSE SELECT</span></span>
+    <span class="course-art">
+      <span class="title">
+        <img id="harunaTitle" src="@title@" alt="榛名山" draggable="false">
+        <svg hidden id="irohaTitle" viewBox="0 0 500 200" role="img" aria-label="伊呂波坂">
+          <defs>
+            <pattern id="dryBrush" patternUnits="userSpaceOnUse" width="113" height="73">
+              <path d="M1 24 56 6 19 20M95 13 81 47 84 33M33 49 72 38 41 49M11 68 44 59 15 69" fill="#000" opacity=".48"/>
+              <path d="M5 26 57 8M26 59 33 35M40 51 58 45M89 63 107 58" stroke="#000" opacity=".4" stroke-width=".7"/>
+            </pattern>
+            <mask id="ink">
+              <rect width="500" height="200" fill="#fff"/>
+              <rect width="500" height="200" fill="url(#dryBrush)"/>
+            </mask>
+          </defs>
+          <g mask="url(#ink)" fill="#fffdf3" stroke="none">
+            <g transform="translate(31,17) skewX(-10) scale(1 1.29)">
+              <path d="M22 1Q38 2 43 13L27 34 32 40 26 81 22 111 13 126Q5 114 8 98L14 50 1 61-7 60Q14 35 22 1Z
+                M36 23Q68 15 91 6L105 13 95 42 111 41 115 50 92 55 86 87 77 93 70 85 60 87Q47 117 22 124L40 97 43 90 33 92 29 78 49 74 52 64 29 69 25 53 55 46 57 32 43 36Z
+                M70 29 68 44 79 42 82 25ZM66 60 63 72 73 70 76 57Z" fill-rule="evenodd"/>
+              <g transform="translate(112,0)">
+                <path fill-rule="evenodd" d="M11 20 26 19 79 3 95 12 84 44 86 51 59 54 46 71 92 58 107 70 94 105 97 112 31 119 25 126 13 117 10 87 2 78 24 76 41 57 37 57 30 65 17 56 17 31Z
+                  M35 32 36 45 67 39 71 23ZM30 89 33 105 75 99 81 80Z"/>
+                <path d="M32 16 79 0 58 10M7 74 43 68 19 76M74 105 89 91 81 106Z"/>
+              </g>
+              <g transform="translate(224,0)">
+                <path d="M6 9Q31 11 28 32L19 34 4 17ZM-2 38Q23 33 23 55L15 57ZM-1 96 9 91 29 61 16 120 8 126Z"/>
+                <path fill-rule="evenodd" d="M61 0 76 5 74 23 94 16 112 27 87 52 80 51 85 37 72 41 69 57 84 53 95 62Q88 78 75 93L111 112 90 124Q77 122 62 103L34 119 26 119 51 91 43 78Q33 111 15 124L28 86Q36 47 28 27L46 30 58 26Z
+                  M48 46 46 62 55 60 57 44ZM54 74 62 83 72 68Z"/>
+              </g>
+              <g transform="translate(339,0)">
+                <path d="M14 13Q24 7 33 16L29 42 43 37 45 49 26 57 24 78 40 71 35 84 3 107-6 91 9 84 12 61-2 65-6 49 13 44Z"/>
+                <path fill-rule="evenodd" d="M38 22Q68 17 92 2L108 13Q110 20 61 34L59 49 91 36 105 47Q94 70 77 88L114 107 96 123 67 100Q48 116 31 121L55 90 48 75Q38 107 10 122 47 71 38 22Z
+                   M58 62 67 77 80 54Z"/>
+              </g>
+              <path d="M-7 67 19 44 7 59M-1 121 9 80 5 111M114 124 159 117 126 124M206 17 194 43 198 23M251 94 259 57 259 73M265 125 290 110 276 123M398 20 431 0 419 12M423 116 458 121 442 124"/>
+              <circle cx="2" cy="80" r="2.4"/><circle cx="113" cy="25" r="1.7"/><circle cx="210" cy="119" r="2.6"/><circle cx="363" cy="4" r="2.3"/>
+            </g>
+          </g>
+        </svg>
+      </span>
+      <span class="course-caption"><span id="courseName">HARUNA</span><small id="courseKm"></small></span>
+    </span>
+  </button>
+  <button class="course-arrow" id="prevCourse" aria-label="上一條賽道"><svg viewBox="0 0 40 56" aria-hidden="true"><use href="#courseArrow"/></svg></button>
+  <button class="course-arrow" id="nextCourse" aria-label="下一條賽道"><svg viewBox="0 0 40 56" aria-hidden="true"><use href="#courseArrow"/></svg></button>
+  <span id="courseStatus" role="status"></span>
+</div>
+<div class="quick-conditions" role="group" aria-label="賽道設定">
+  <button id="routeLabel" title="切換行駛方向"></button>
+  <button id="skyLabel" title="切換天候"></button>
+</div>
 <div class="menu">
   <div class="mode-title">模式選擇 <span>MODE SELECT</span></div>
   <div class="modes" role="group" aria-label="模式選擇">
@@ -41,6 +105,9 @@
       <span class="portrait rival-face" aria-hidden="true"></span>
       <span class="mode-copy">雙車追走<small>VS BATTLE</small></span>
     </button>
+  </div>
+  <div id="difficulty" role="group" aria-label="對手強度" hidden>
+    <span>對手強度</span>
   </div>
   <button class="action" id="start" aria-label="開始競速"><span data-i="flag"></span><span class="startType">開始競速</span><small>START</small><span class="push" data-i="double"></span></button>
 </div></main>
@@ -54,18 +121,34 @@
 </footer>
 </section>
 <template id="courseSelect">
+  <span class="course-keys">↑↓ 選擇項目　←→ 切換　Enter 確定</span>
+  <div class="mountains" role="group" aria-label="賽道">
+    <button data-track="haruna">
+      <span class="pass-no" aria-hidden="true">01</span>
+      <span>榛名山<small>HARUNA</small></span>
+      <em>中級</em>
+    </button>
+    <button data-track="iroha">
+      <span class="pass-no" aria-hidden="true">02</span>
+      <span>伊呂波坂<small>IROHAZAKA</small></span>
+      <em>上級</em>
+    </button>
+  </div>
   <div class="course-photo">
     <canvas id="coursePreview" aria-hidden="true"></canvas>
-    <div class="route-caption">榛名山<small>5.2 km　/　4 區段</small></div>
-    <canvas id="routeMap" width="480" height="540" aria-label="榛名山路線圖"></canvas>
+    <div class="route-pane">
+      <div class="route-caption" id="location"></div>
+      <canvas id="routeMap" width="540" height="540" aria-label="路線圖"></canvas>
+      <div class="route-data"><b id="routeLength"></b> km <i></i> <b id="turnCount"></b> 彎</div>
+    </div>
     <div class="course-best">個人最佳<b id="courseBest"></b></div>
     <div class="course-stamp" id="condition"></div>
   </div>
   <div class="conditions">
-    <div role="group" aria-label="路線">
-      <b>路線 <i>ROUTE</i></b>
+    <div role="group" aria-label="方向">
+      <b>方向 <i>DIRECTION</i></b>
       <button data-uphill="0"><span data-i="descent"></span>下坡<small>DH</small></button>
-      <button data-uphill="1"><span data-i="climb"></span>上坡<small>HC</small></button>
+      <button data-uphill="1"><span id="returnIcon"></span><span id="returnLabel">上坡</span><small id="returnCode">HC</small></button>
     </div>
     <div role="group" aria-label="天候">
       <b>天候 <i>WEATHER</i></b>
@@ -154,7 +237,7 @@
 </div>
 <div id="hBtns"><button id="musicKey" title="配樂開關（M）" aria-label="配樂開關"></button><button id="view" data-i="cam" aria-label="切換視角"></button><button id="pause" data-i="pause" aria-label="暫停"></button></div>
 <div id="radar">
-  <div class="map-title">榛名山</div>
+  <div id="mapTitle" class="map-title">榛名山</div>
   <div class="strip"><span id="routeHud"></span>　SECTION <b id="sectionNum"></b></div>
   <canvas id="map" width="360" height="360"></canvas>
 </div>
