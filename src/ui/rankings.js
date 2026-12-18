@@ -19,7 +19,7 @@ function labels(course) {
     track.name + "・" + direction,
     (course.rain ? "雨夜" : "晴夜") + "　" +
       (course.battle ? "追走・" + rivalLevels[course.difficulty].label : "計時挑戰"),
-    (course.ae86 ? "AE86" : "EVO VI") + (course.manual ? " MT" : " AT") +
+    (course.ae86 ? "AE86" : "EVO IV") + (course.manual ? " MT" : " AT") +
       (course.assist ? "　轉向輔助" : "　低輔助"),
   ];
 }

@@ -131,7 +131,7 @@ export function createScene(canvas, reduceMotion) {
   clouds.wrapS = T.RepeatWrapping;
   const finish = { clouds: { value: clouds }, wet, water: road.uniforms.water };
   // Build only the cars participating in this race. Reuse them when restarting.
-  function select(model, battle, course) {
+  function select(models, course) {
     const track = trackFor(course);
     if (track !== active) changeMountain(track);
     wet.value = course.rain ? 1 : 0;
@@ -146,20 +146,20 @@ export function createScene(canvas, reduceMotion) {
       gate.rotation.set(-r.slope, -r.a, 0, "YXZ");
     });
     lastS = Infinity;
-    if (model && !ae86) {
-      ae86 = trueno(model, halo, bg);
+    if (course.ae86 && !ae86) {
+      ae86 = trueno(models.player, halo, bg);
       scene.add(ae86);
     }
-    if (!model && !evo) {
-      evo = evolution(false, halo, bg, finish);
+    if (!course.ae86 && !evo) {
+      evo = evolution(models.player, false, halo, bg, finish);
       scene.add(evo);
     }
-    if (battle && !opponent) {
-      opponent = evolution(true, halo, bg, finish);
+    if (models.rival && !opponent) {
+      opponent = evolution(models.rival, true, halo, bg, finish);
       scene.add(opponent);
     }
     if (player) player.visible = false;
-    player = model ? ae86 : evo;
+    player = course.ae86 ? ae86 : evo;
   }
   let lamp = vec(),
     heading = vec();
@@ -552,7 +552,7 @@ export function createScene(canvas, reduceMotion) {
       const particle = particles[index++ % particles.length];
       particle.life = 0.95;
       particle.sprite.position.copy(
-        car.localToWorld(vec((trueno ? 0.76 : 0.81) * side, 0.23, trueno ? 1.43 : 1.58)),
+        car.localToWorld(vec((trueno ? 0.76 : 0.735) * side, 0.23, trueno ? 1.43 : 1.56)),
       );
     }
   }
@@ -705,10 +705,10 @@ export function createScene(canvas, reduceMotion) {
     }
     lastS = s;
     if (!p.rain && Math.abs(slip) > 0.115 && p.v > 8) {
-      let tires = [-0.87, -0.65, 0.65, 0.87].map((x) =>
-        player.localToWorld(
-          vec(p.ae86 ? x * 0.89 : x, 0, p.ae86 ? 1.14 : 1.29),
-        ),
+      const axle = p.ae86 ? 0.76 * 0.89 : 0.735;
+      const half = p.ae86 ? 0.11 * 0.89 : 0.1;
+      const tires = [-axle - half, -axle + half, axle - half, axle + half].map((x) =>
+        player.localToWorld(vec(x, 0, p.ae86 ? 1.14 : 1.255)),
       );
       for (let t of tires)
         t.y =

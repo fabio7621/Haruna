@@ -1,20 +1,5 @@
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { texture } from "../textures.js";
-
-// Parse the embedded bytes only once. No file fetch or external decoder is needed.
-let asset;
-export function loadTrueno() {
-  if (!asset) {
-    const raw = atob(document.getElementById("pre10").textContent.trim());
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
-    asset = new GLTFLoader()
-      .parseAsync(bytes.buffer, "")
-      .then((gltf) => gltf.scene);
-  }
-  return asset;
-}
 
 export function trueno(model, halo, sky) {
   const root = new T.Group(),

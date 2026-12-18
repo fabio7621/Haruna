@@ -92,7 +92,7 @@ export function createSpray(scene) {
       }
       return;
     }
-    current.set(side * (ae86 ? .73 : .79), .09, ae86 ? 1.42 : 1.53)
+    current.set(side * (ae86 ? .73 : .735), .09, ae86 ? 1.42 : 1.56)
       .applyQuaternion(car.quaternion).add(car.position);
     const slide = Math.min(1, Math.abs(slip) * 3);
     const power = Math.min(1, Math.max(0, speed - 5) / 30 * (1 + .65 * slide));

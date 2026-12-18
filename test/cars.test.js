@@ -1,4 +1,4 @@
-// Wheel mounting for the AE86 GLB and the procedurally built EVO VI.
+// Wheel mounting for the AE86 and EVO IV models.
 import assert from "node:assert/strict";
 import * as T from "three";
 import { readFileSync } from "node:fs";
@@ -6,12 +6,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mountWheels } from "../src/scene/cars/trueno.js";
 import { hubs, rollWheels } from "../src/scene/cars/evo.js";
 
+async function readModel(file) {
+  const raw = readFileSync(new URL("../src/assets/models/" + file, import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(
+    raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
+    "",
+  );
+  return scene;
+}
+
 // Check the real wheel transforms at rest, halfway through a roll and at full steering lock.
-const raw = readFileSync(new URL("../src/assets/models/pre10_web.glb", import.meta.url));
-const { scene: model } = await new GLTFLoader().parseAsync(
-  raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
-  "",
-);
+const model = await readModel("pre10_web.glb");
 const root = new T.Group();
 model.rotation.y = Math.PI / 2;
 root.add(model);
@@ -38,14 +43,27 @@ console.log("Wheel alignment OK");
 // The EVO's steering pivot and rolling axle are separate. With the handbrake
 // applied only the rear axle should lock; steering must not lift the tire.
 const evoRoot = new T.Group();
-const alloys = Object.fromEntries(
-  ["rubber", "gun", "alloy", "bronze", "bright", "caliper", "black"].map(
-    (k) => [k, new T.MeshBasicMaterial()],
-  ),
-);
-const evoWheels = hubs(evoRoot, alloys);
+const evo = (await readModel("Evolution-IV.glb")).clone();
+evo.rotation.y = Math.PI;
+evoRoot.add(evo);
+const axles = ["FL", "FR", "RL", "RR"].map((id) => {
+  const wheel = evo.getObjectByName("Wheel_" + id);
+  const tread = wheel.children.find((part) => part.name.includes("Tread"));
+  const caliper = wheel.children.find((part) => part.name.endsWith("caliper"));
+  return { id, tread, caliper };
+});
+const evoWheels = hubs(evoRoot, evo);
+evoRoot.updateMatrixWorld(true);
+assert.ok(new T.Box3().setFromObject(evo.getObjectByName("Hood"), true).max.z < 0);
 assert.equal(evoWheels.length, 4);
-assert.equal(evoWheels.filter((w) => w.front).length, 2);
+for (const { id, tread, caliper } of axles) {
+  const { hub, spin, front } = evoWheels.find(({ spin }) => spin.getObjectById(tread.id));
+  assert.equal(front, id[0] === "F");
+  const center = new T.Vector3(id[1] === "L" ? -0.735 : 0.735, 0.306, front ? -1.255 : 1.255);
+  assert.ok(hub.getWorldPosition(new T.Vector3()).distanceTo(center) < 0.001, id);
+  assert.ok(hub.getObjectById(caliper.id) && !spin.getObjectById(caliper.id),
+    id + " caliper must steer without spinning");
+}
 for (const steer of [-1, 0, 0.8]) {
   for (const handbrake of [false, true]) {
     const before = evoWheels.map((w) => w.spin.rotation.x);
@@ -58,7 +76,7 @@ for (const steer of [-1, 0, 0.8]) {
       const bounds = new T.Box3().setFromObject(spin, true);
       assert.ok(
         Math.abs(bounds.min.y) < 0.003 &&
-          Math.abs(bounds.max.y - 0.652) < 0.003,
+          Math.abs(bounds.max.y - 0.613) < 0.003,
         "EVO wheel left ground",
       );
     });

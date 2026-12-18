@@ -84,7 +84,7 @@ svg {
   color: var(--red);
 }
 #home {
-  --poster: url(@hero@);
+  --poster: url(@evo-iv@);
 }
 #home.trueno {
   --poster: url(@ae86@);

@@ -63,6 +63,7 @@ const fs = require("fs"),
     html
       .replace("@track@", () => b64("assets/audio/redline.mp3"))
       .replace("@model@", () => b64("assets/models/pre10_web.glb"))
+      .replace("@evo@", () => b64("assets/models/Evolution-IV.glb"))
       .replace("/*CSS*/", () => fonts + css)
       .replace(
         /@(drivers|reactions)@/g,
@@ -70,7 +71,7 @@ const fs = require("fs"),
       )
       .replace("/*JS*/", () => js.replaceAll("</script", "<\\/script"))
       .replace(
-        /@(hero|sky|title|ae86)@/g,
+        /@(evo-iv|sky|title|ae86)@/g,
         (_, n) => "data:image/webp;base64," + b64("assets/images/" + n + ".webp"),
       ) +
     "\n<!-- " +

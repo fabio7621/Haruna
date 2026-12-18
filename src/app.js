@@ -5,7 +5,7 @@ import { rankings } from "./ui/rankings.js";
 import { bindSteering, guardGameGestures, throttle, wheelSizes, lockDistances } from "./input/steering.js";
 import { keyAction, keymap, keyText, keyboardSettings, shortcutTitles } from "./input/keyboard.js";
 import { createController } from "./input/gamepad.js";
-import { loadTrueno } from "./scene/cars/trueno.js";
+import { loadCars, ModelLoadError } from "./scene/cars/load.js";
 import {
   dial,
   tach,
@@ -374,7 +374,7 @@ function refresh() {
   musicIcon();
   previewUI();
   $("home").classList.toggle("trueno", opts.ae86);
-  const modelCode = opts.ae86 ? "AE86" : "EVO VI";
+  const modelCode = opts.ae86 ? "AE86" : "EVO IV";
   $("modelCode").textContent = modelCode;
   $("vehicle").setAttribute("aria-label", "選擇車輛 " + modelCode);
   $("evoBrand").hidden = opts.ae86;
@@ -492,7 +492,7 @@ function setDriver(root, { name, avatar, level, bests }) {
   for (const field of root.querySelectorAll("[data-car]"))
     field.textContent = opts.ae86
       ? "TRUENO GT-APEX (AE86)"
-      : "LANCER EVOLUTION VI";
+      : "LANCER EVOLUTION IV";
 }
 $("entry").append($("driverCard").content.cloneNode(true));
 $("leaderboard").onclick = () => {
@@ -665,7 +665,7 @@ $("course").onclick = async (event) => {
   const option = b => "track" in b.dataset ? "track" : "rain" in b.dataset ? "rain" : "uphill";
   const value = (b, key) => key === "track" ? b.dataset.track : b.dataset[key] === "1";
   panel.querySelectorAll("[data-i]").forEach((el) => el.innerHTML = icon(el.dataset.i));
-  let model, ready = false;
+  let models, ready = false;
   function show() {
     const track = trackFor(draft), iroha = track.id === "iroha";
     for (const b of choices) {
@@ -700,7 +700,7 @@ $("course").onclick = async (event) => {
     // both the rear bumper and the tops of the bridges inside the frame.
     const visible = (game.width / game.height) * (canvas.clientHeight / canvas.clientWidth);
     const zoom = game.width < game.height ? 0.82 : clamp(1.45 * visible, 0.6, 1);
-    draw.select(model, false, draft);
+    draw.select(models, draft);
     draw(car, 0, false, 0, null, zoom);
     canvas.width = game.width;
     canvas.height = game.height;
@@ -729,8 +729,12 @@ $("course").onclick = async (event) => {
   show();
   panel.querySelector('[data-track][aria-pressed="true"]').focus();
   try {
-    if (draft.ae86) model = await loadTrueno();
-    await Promise.all([$("sky").decode(), document.fonts.ready, signFont]);
+    [models] = await Promise.all([
+      loadCars(draft.ae86),
+      $("sky").decode(),
+      document.fonts.ready,
+      signFont,
+    ]);
     if (!panel.open || !canvas.isConnected) return;
     draw ??= createScene($("game"), reduceMotion);
     ready = true;
@@ -989,6 +993,7 @@ function home() {
   clear();
   $("hud").hidden = true;
   $("home").hidden = false;
+  $("home").inert = false;
   $("game").style.visibility = "hidden";
   volume();
   refresh();
@@ -1006,31 +1011,30 @@ async function start() {
   volume();
   previewUI();
   state = "loading";
+  $("home").inert = true;
   initAudio();
   panel.close();
   clear();
   try {
-    let carModel;
-    if (opts.ae86) {
-      try {
-        carModel = await loadTrueno();
-      } catch (error) {
-        console.error(error);
-        home();
-        modal(
-          "車輛載入失敗",
-          "AE86",
-          "<p>無法讀取內嵌的 AE86 模型。可返回主畫面改選 EVO VI。</p>",
-        );
-        return;
-      }
-    }
-    await Promise.all([$("sky").decode().catch(() => {}), signFont]);
+    const [models] = await Promise.all([
+      loadCars(opts.ae86, opts.battle),
+      $("sky").decode().catch(() => {}),
+      signFont,
+    ]);
     draw ??= createScene($("game"), reduceMotion);
-    draw.select(carModel, opts.battle, opts);
+    draw.select(models, opts);
   } catch (e) {
     console.error(e);
     home();
+    if (e instanceof ModelLoadError) {
+      const alternative = e.car === "AE86" ? "改選 EVO IV" : "改用 AE86 參加計時挑戰";
+      modal(
+        "車輛載入失敗",
+        e.car,
+        `<p>無法讀取內嵌的 ${e.car} 模型。可返回主畫面${alternative}。</p>`,
+      );
+      return;
+    }
     modal(
       "無法啟動 3D",
       "WEBGL 2",
@@ -1153,7 +1157,7 @@ function raceResult(reason, best) {
     date: [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, "0")).join("."),
     name, level, avatar,
     route: track.name + "  /  " + direction(p) + "・" + (p.rain ? "雨夜" : "晴夜"),
-    car: (p.ae86 ? "TRUENO AE86" : "LANCER EVO VI") + (opts.manual ? "  /  MT" : "  /  AT"),
+    car: (p.ae86 ? "TRUENO AE86" : "LANCER EVO IV") + (opts.manual ? "  /  MT" : "  /  AT"),
     mode: opts.battle ? "雙車追走・" + rivalLevels[p.difficulty].label : "計時挑戰",
     time: fmt(elapsed),
     speed: Math.round(p.max * 3.6) + " km/h",
