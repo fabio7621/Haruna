@@ -1,4 +1,4 @@
-import { clamp, limit, trackFor } from "./model.js";
+import { clamp, limit, trackFor } from "../game/model.js";
 
 const $ = (id) => document.getElementById(id);
 const polar = (deg, r) => {

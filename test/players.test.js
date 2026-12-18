@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { courseFromKey, courseKey } from "./course.js";
-import { recordGroups } from "./rankings.js";
-import { loadPlayers, maxPlayers, newPlayer, recordFinish, savePlayer, standings } from "./players.js";
+import { courseFromKey, courseKey } from "../src/game/course.js";
+import { recordGroups } from "../src/ui/rankings.js";
+import { loadPlayers, maxPlayers, newPlayer, recordFinish, savePlayer, standings } from "../src/game/players.js";
 
 const route = { battle: false, assist: true, manual: false };
 const solo = courseKey(route);

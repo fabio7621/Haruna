@@ -1,16 +1,16 @@
-import { trueno } from "./trueno.js";
+import { trueno } from "./cars/trueno.js";
 import * as T from "three";
-import { rainfall, mountainMist } from "./rain.js";
-import { guardrail, railMaterials } from "./guardrail.js";
-import { wetRoad, roadShader, roadSurface } from "./wet-road.js";
-import { createSpray } from "./spray.js";
-import { createSparks } from "./sparks.js";
-import { cameraMotion } from "./speed.js";
-import { edgeBlur } from "./blur.js";
-import { at, clamp, point, trackFor } from "./model.js";
-import { createIroha } from "./iroha.js";
-import { evolution } from "./evo.js";
-import { texture, glowTex } from "./car.js";
+import { rainfall, mountainMist } from "./effects/rain.js";
+import { guardrail, railMaterials } from "./track/guardrail.js";
+import { wetRoad, roadShader, roadSurface } from "./track/wet-road.js";
+import { createSpray } from "./effects/spray.js";
+import { createSparks } from "./effects/sparks.js";
+import { cameraMotion } from "./effects/speed.js";
+import { edgeBlur } from "./effects/blur.js";
+import { at, clamp, point, trackFor } from "../game/model.js";
+import { createIroha } from "./track/iroha.js";
+import { evolution } from "./cars/evo.js";
+import { texture, glowTex } from "./textures.js";
 let seed = 8123;
 function random() {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

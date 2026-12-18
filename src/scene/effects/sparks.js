@@ -1,6 +1,6 @@
 import * as T from "three";
-import { point, sparkLife } from "./model.js";
-import { texture } from "./car.js";
+import { point, sparkLife } from "../../game/model.js";
+import { texture } from "../textures.js";
 
 // A pinprick of hot metal with a fine, tapered tail. Keep the bright end
 // compact even when the sprite stretches along the projected trajectory.

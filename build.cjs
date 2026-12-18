@@ -11,7 +11,7 @@ const fs = require("fs"),
     target: "es2020",
   }).outputFiles[0].text;
   let css = ["style", "arcade", "cabinet", "players", "card-flip", "keyboard", "steering"]
-      .map(name => read(name + ".css")).join("\n"),
+      .map(name => read("styles/" + name + ".css")).join("\n"),
     html = read("index.html"),
     fonts = "",
     license = read("../node_modules/three/LICENSE");
@@ -32,8 +32,8 @@ const fs = require("fs"),
   let tc = "../node_modules/@fontsource/noto-sans-tc/",
     chars = [
       ...new Set(
-        html + fs.readdirSync(".")
-          .filter(f => f.endsWith(".js") && f !== "test.js" && !f.endsWith(".test.js"))
+        html + fs.readdirSync(".", { recursive: true })
+          .filter(f => f.endsWith(".js"))
           .map(read).join(""),
       ),
     ].filter((x) => x.charCodeAt(0) > 0x3000);
@@ -58,20 +58,20 @@ const fs = require("fs"),
       );
   }
   license += "\n" + read(tc + "LICENSE");
-  license += "\nGitHub Octicons (mark-github-24)\n" + read("octicons.LICENSE");
+  license += "\nGitHub Octicons (mark-github-24)\n" + read("assets/octicons.LICENSE");
   html =
     html
-      .replace("@track@", () => b64("redline.mp3"))
-      .replace("@model@", () => b64("pre10_web.glb"))
+      .replace("@track@", () => b64("assets/audio/redline.mp3"))
+      .replace("@model@", () => b64("assets/models/pre10_web.glb"))
       .replace("/*CSS*/", () => fonts + css)
       .replace(
         /@(drivers|reactions)@/g,
-        (_, n) => "data:image/jpeg;base64," + b64(n + ".jpg"),
+        (_, n) => "data:image/jpeg;base64," + b64("assets/images/" + n + ".jpg"),
       )
       .replace("/*JS*/", () => js.replaceAll("</script", "<\\/script"))
       .replace(
         /@(hero|sky|title|ae86)@/g,
-        (_, n) => "data:image/webp;base64," + b64(n + ".webp"),
+        (_, n) => "data:image/webp;base64," + b64("assets/images/" + n + ".webp"),
       ) +
     "\n<!-- " +
     license.replaceAll("--", "—") +

@@ -1,4 +1,4 @@
-import { clamp } from "./model.js";
+import { clamp } from "../../game/model.js";
 
 // Interpolate the streak strength independently of the wider camera lens.
 export function blurStrength(kmh) {

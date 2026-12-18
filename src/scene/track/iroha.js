@@ -1,5 +1,5 @@
-import { texture } from "./car.js";
-import { mountainMist } from "./rain.js";
+import { texture } from "../textures.js";
+import { mountainMist } from "../effects/rain.js";
 
 // The downhill road continues the traditional sequence after the twenty
 // bends on the ascent. All distances here are in the downhill road frame.

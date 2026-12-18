@@ -1,5 +1,5 @@
 import * as T from "three";
-import { point } from "./model.js";
+import { point } from "../../game/model.js";
 
 // A seamless tile shared by the puddles and the banks of fog. R holds broad
 // variations in depth, G short waves, BA the radius and phase of each impact.

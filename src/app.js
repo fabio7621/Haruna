@@ -1,11 +1,11 @@
-import { drivers, columns, createReactions } from "./reactions.js";
-import { loadPlayers, maxPlayers, newPlayer, recordFinish, savePlayer } from "./players.js";
-import { flipCard } from "./card-flip.js";
-import { rankings } from "./rankings.js";
-import { bindSteering, guardGameGestures, throttle, wheelSizes, lockDistances } from "./steering.js";
-import { keyAction, keymap, keyText, keyboardSettings, shortcutTitles } from "./keyboard.js";
-import { createController } from "./gamepad.js";
-import { loadTrueno } from "./trueno.js";
+import { drivers, columns, createReactions } from "./ui/reactions.js";
+import { loadPlayers, maxPlayers, newPlayer, recordFinish, savePlayer } from "./game/players.js";
+import { flipCard } from "./ui/card-flip.js";
+import { rankings } from "./ui/rankings.js";
+import { bindSteering, guardGameGestures, throttle, wheelSizes, lockDistances } from "./input/steering.js";
+import { keyAction, keymap, keyText, keyboardSettings, shortcutTitles } from "./input/keyboard.js";
+import { createController } from "./input/gamepad.js";
+import { loadTrueno } from "./scene/cars/trueno.js";
 import {
   dial,
   tach,
@@ -16,15 +16,15 @@ import {
   turnSign,
   driverName,
   splitDelta,
-} from "./arcade.js";
-import { courseKey, routeMap } from "./course.js";
-import { createEngine } from "./engine.js";
-import { createSkid } from "./skid.js";
-import { deck, cue } from "./music.js";
-import { createScene } from "./scene.js";
-import { resultCard } from "./result.js";
-import { prepareShare } from "./share.js";
-import { signText } from "./iroha.js";
+} from "./ui/arcade.js";
+import { courseKey, routeMap } from "./game/course.js";
+import { createEngine } from "./audio/engine.js";
+import { createSkid } from "./audio/skid.js";
+import { deck, cue } from "./audio/music.js";
+import { createScene } from "./scene/scene.js";
+import { resultCard } from "./ui/result.js";
+import { prepareShare } from "./ui/share.js";
+import { signText } from "./scene/track/iroha.js";
 import {
   at,
   difficultyFor,
@@ -35,7 +35,7 @@ import {
   initial,
   tick,
   clamp,
-} from "./model.js";
+} from "./game/model.js";
 const $ = (id) => document.getElementById(id);
 // Canvas road signs are drawn once, before any kana appear in the DOM.
 const signFont = document.fonts.load('800 48px "Noto Sans TC"', signText).catch(() => {});

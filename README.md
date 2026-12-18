@@ -63,15 +63,15 @@
 
 雙車追走會依車型尺寸、道路彎度和兩車朝向判斷碰撞。追撞時後車減速並推動前車，側撞時兩車往兩邊分開，貼著護欄時則由有空間的一側讓開。追撞或擦到對手車側時，接觸處會迸出少量金色火花。計時和追走模式撞到護欄時，火花會沿護欄向後飛散。較重的碰撞會伴隨音效和短暫鏡頭震動，系統開啟減少動態效果時會停用火花和震動。
 
-按 P 進入玩家字卡，即可試看撞車、被超車和超車的表情。每位車手在每種情況有三句輪替台詞。撞牆、兩車碰撞或交換領先時，右上角會短暫顯示玩家的小頭像和一句台詞，約 1.25 秒後收起。起跑第一次拉開距離不算超車。表情及台詞由 src/reactions.js、src/reactions.jpg 和 src/cabinet.css 控制。
+按 P 進入玩家字卡，即可試看撞車、被超車和超車的表情。每位車手在每種情況有三句輪替台詞。撞牆、兩車碰撞或交換領先時，右上角會短暫顯示玩家的小頭像和一句台詞，約 1.25 秒後收起。起跑第一次拉開距離不算超車。表情及台詞由 src/ui/reactions.js、src/assets/images/reactions.jpg 和 src/styles/cabinet.css 控制。
 
 ## 原創街機字卡與音樂
 
 主畫面按播放鍵可試聽〈REDLINE 33〉。這是一首 160 BPM、96 小節、2 分 24 秒的原創器樂曲。比賽在 GO! 時起拍並循環，暫停後繼續播。按 M 或右上角音符可以在賽中切換音樂。關閉配樂時仍能聽到車聲和過點提示，總音效則會控制全部聲音。
 
-引擎聲由 src/engine.js 合成，隨轉速、油門和換檔變化。AE86 拉高轉時進氣聲更亮，EVO VI 的排氣聲較低沉，增壓後收油或換檔會聽到短促的洩壓聲。按 M 關閉配樂可以單獨聽到車聲和賽道音效。
+引擎聲由 src/audio/engine.js 合成，隨轉速、油門和換檔變化。AE86 拉高轉時進氣聲更亮，EVO VI 的排氣聲較低沉，增壓後收油或換檔會聽到短促的洩壓聲。按 M 關閉配樂可以單獨聽到車聲和賽道音效。
 
-甩尾時，起滑瞬間會先聽到低沉的輪胎摩擦聲，接著是隨車速與側滑角度變化的尖嘯。車身回正時聲音逐漸消退。音效由 src/skid.js 即時合成，可離線使用。
+甩尾時，起滑瞬間會先聽到低沉的輪胎摩擦聲，接著是隨車速與側滑角度變化的尖嘯。車身回正時聲音逐漸消退。音效由 src/audio/skid.js 即時合成，可離線使用。
 
 起跑倒數 3、2、1 時，紅燈逐盞亮起，提示音逐拍升高。三燈轉綠、金色 GO! 出現時即可起跑，鏡頭短暫拉遠，字卡在 0.7 秒內退場。系統開啟減少動態效果時，保留靜態字卡與燈號，取消起跑鏡頭縮放。
 
@@ -83,15 +83,15 @@
 
 彎道標誌由緩到急依序為藍、綠、黃、紅。左側顯示彎向和建議時速，右側顯示距離入彎還有幾公尺。車速超過建議值 8 km/h 以上時，另顯示「減速」。
 
-過點時會出現動態字卡。畫面右下方儀表顯示轉速、檔位、速度與甩尾角度。字卡動態支援系統減少動態效果設定。src/arcade.js 和 src/arcade.css 定義字卡和儀表。
+過點時會出現動態字卡。畫面右下方儀表顯示轉速、檔位、速度與甩尾角度。字卡動態支援系統減少動態效果設定。src/ui/arcade.js 和 src/styles/arcade.css 定義字卡和儀表。
 
 ## 選車與夜間外觀
 
 主畫面點「選擇車輛」或按 V，在 Toyota Sprinter Trueno AE86 和 Mitsubishi Lancer Evolution VI 之間切換。首次開啟預選 AE86，後續記住上次使用的車輛。兩車的最佳成績分開保存。AE86 加速較溫和，軸距較短，甩尾時車尾更容易滑出。動力和操控為遊戲調校值。
 
-EVO VI 由 src/evo.js 在遊戲內建立 3D 車身。車頭設有圓形霧燈、進氣網和中冷器，車尾有雙層尾翼、分艙尾燈和排氣管隔熱框。雨天車漆和玻璃上可見水珠。古銅色六輻輪圈會隨車速轉動，前輪跟隨轉向，拉手煞車時後輪鎖定。煞車時尾燈、尾翼上的第三煞車燈與地面紅光會一起變亮。進入比賽時只建立所需的車模，重開時會重用。
+EVO VI 由 src/scene/cars/evo.js 在遊戲內建立 3D 車身。車頭設有圓形霧燈、進氣網和中冷器，車尾有雙層尾翼、分艙尾燈和排氣管隔熱框。雨天車漆和玻璃上可見水珠。古銅色六輻輪圈會隨車速轉動，前輪跟隨轉向，拉手煞車時後輪鎖定。煞車時尾燈、尾翼上的第三煞車燈與地面紅光會一起變亮。進入比賽時只建立所需的車模，重開時會重用。
 
-AE86 直接載入使用者提供的 pre10_web.glb。原檔保留，遊戲在載入後套用夜色反射、玻璃和輪圈材質，升起車頭燈，讓尾燈、光暈及路面反光隨煞車和手煞車變化，並讓輪胎和方向同步。主畫面為配合車模另製的插畫。GLB 和兩張主畫面均內嵌在成品中。
+AE86 直接載入使用者提供的 src/assets/models/pre10_web.glb。原檔保留，遊戲在載入後套用夜色反射、玻璃和輪圈材質，升起車頭燈，讓尾燈、光暈及路面反光隨煞車和手煞車變化，並讓輪胎和方向同步。主畫面為配合車模另製的插畫。GLB 和兩張主畫面均內嵌在成品中。
 
 ## 自訂鍵盤
 
@@ -165,25 +165,51 @@ npm run build
 
 建置結果是同一層的 Haruna.html。src/index.html 是打包用模板。若替換字型，需保留對應授權。Three.js 和字型的授權文字會一起寫入 HTML。
 
-- src/tracks.js 定義兩條山道的彎道、坡度、區段與限時。src/course.js 繪製選圖路線並區分各組紀錄。src/iroha.js 負責伊呂波坂的路牌、橋梁與山壁。
-- src/model.js 定義道路、物理更新、碰撞及對手。固定每秒 120 步，以相對於道路的行進角和側滑角計算位置與車身朝向。重心轉移、轉向、速度與手煞車會影響抓地力。車輛使用簡化的街機動態模型，未逐輪模擬懸吊和差速器。
-- src/scene.js、src/evo.js、src/trueno.js 與 src/car.js 建立 Three.js 場景與車身。主圖、題字和遠景使用原創生成素材。
-- src/guardrail.js 產生護欄與反光板。src/wet-road.js 依道路坡度繪製低解析度的路旁倒影，車燈光帶另行計算。src/rain.js 與 src/spray.js 負責雨霧和輪胎水花。
-- src/app.js 負責計時、介面、操作、鏡頭與音效，src/music.js 是 Web Audio 配樂。
-- src/players.js 管理玩家、舊存檔與排名，src/rankings.js 顯示排行榜，src/card-flip.js 處理翻卡與火花，src/keyboard.js 管理每位玩家的按鍵配置。
-- src/test.js 以程式模擬多種駕駛方式，檢查完賽、超時、甩尾與對決結果，並驗證兩車的輪胎接地與 EVO VI 的轉向和手煞車。
+## 專案結構
+
+```text
+build.cjs              打包腳本：把 src/ 的程式、樣式、字型與素材內嵌成 Haruna.html
+src/
+├── index.html         打包用模板
+├── app.js             進入點：計時、介面流程、操作、鏡頭與音效的整合
+├── game/              遊戲規則與資料（不依賴畫面，可在 Node 測試）
+│   ├── tracks.js      兩條山道的彎道、坡度、區段與限時
+│   ├── model.js       道路幾何、物理更新、碰撞及對手
+│   ├── course.js      選圖路線圖與各組紀錄的分組鍵
+│   └── players.js     玩家字卡、舊存檔遷移與排名
+├── scene/             Three.js 3D 場景
+│   ├── scene.js       場景組裝、燈光與每幀渲染
+│   ├── textures.js    Canvas 貼圖工具
+│   ├── cars/          trueno.js（AE86）、evo.js（EVO VI）
+│   ├── track/         guardrail.js（護欄）、iroha.js（伊呂波坂景物）、wet-road.js（濕地倒影）
+│   └── effects/       rain.js、spray.js、sparks.js、blur.js、speed.js（雨霧、水花、火花、模糊、鏡頭動態）
+├── audio/             engine.js（引擎聲）、skid.js（胎噪）、music.js（配樂播放）
+├── input/             keyboard.js（自訂鍵盤）、gamepad.js（手把）、steering.js（觸控方向盤）
+├── ui/                arcade.js（儀表與字卡）、card-flip.js、rankings.js、reactions.js、result.js、share.js
+├── styles/            各介面的 CSS，依 build.cjs 列出的順序合併
+└── assets/            images/、audio/、models/ 與 Octicons 授權
+test/
+├── run.js             npm test 的進入點，依序執行所有測試
+├── helpers.js         共用的賽道、駕駛模擬與 3D 碰撞檢查
+└── *.test.js          依主題分開的測試
+score/                 重新合成配樂用的 Python 腳本
+```
+
+- src/game/model.js 固定每秒 120 步，以相對於道路的行進角和側滑角計算位置與車身朝向。重心轉移、轉向、速度與手煞車會影響抓地力。車輛使用簡化的街機動態模型，未逐輪模擬懸吊和差速器。
+- src/scene/track/wet-road.js 依道路坡度繪製低解析度的路旁倒影，車燈光帶另行計算。主圖、題字和遠景使用原創生成素材。
+- test/race-sim.test.js 以程式模擬多種駕駛方式，檢查完賽、超時、甩尾與對決結果。test/cars.test.js 驗證兩車的輪胎接地與 EVO VI 的轉向和手煞車。
 
 ## 重新合成配樂
 
-已附 src/redline.mp3，平常重新建置遊戲不必重製音樂。若要修改曲子，score/redline.py 包含旋律、和聲、合成器與混音，可用 Python 3、numpy、scipy 及 lameenc 重新產生。
+已附 src/assets/audio/redline.mp3，平常重新建置遊戲不必重製音樂。若要修改曲子，score/redline.py 包含旋律、和聲、合成器與混音，可用 Python 3、numpy、scipy 及 lameenc 重新產生。
 
 ```sh
 python3 score/redline.py redline.wav
-python3 score/encode.py redline.wav src/redline.mp3
+python3 score/encode.py redline.wav src/assets/audio/redline.mp3
 npm run build
 ```
 
-src/music.js 使用 144 秒作為循環長度。若修改樂曲總長，請同步調整此值。
+src/audio/music.js 使用 144 秒作為循環長度。若修改樂曲總長，請同步調整此值。
 
 ## 設計參考
 
@@ -195,6 +221,6 @@ src/music.js 使用 144 秒作為循環長度。若修改樂曲總長，請同�
 
 [第六代街機實錄](https://www.youtube.com/watch?v=CAvfJ_FBqW8) 開頭的模式選擇與約 1:45 的雙車畫面，提供了彩色選項、上下車手欄和領先距離的設計參考。角色、表情與台詞為本作原創。
 
-[使用者提供的秋名下坡影片](https://youtu.be/vaj7CrkhFsA) 約 0:15 的賽前介紹、0:19 的倒數、1:05 的分段資訊與 3:15 的完賽提示作為構圖參考。車手圖集為 src/drivers.jpg，儀表以 SVG、CSS 與遊戲即時資料繪製。
+[使用者提供的秋名下坡影片](https://youtu.be/vaj7CrkhFsA) 約 0:15 的賽前介紹、0:19 的倒數、1:05 的分段資訊與 3:15 的完賽提示作為構圖參考。車手圖集為 src/assets/images/drivers.jpg，儀表以 SVG、CSS 與遊戲即時資料繪製。
 
 借鑑 [SEGA Ver. 3 機台手冊](https://manualzz.com/doc/6282407/sega-initial-d-ver.-3-arcade-game-service-manual) 的限時、過點加時與計時賽概念，以及 [JAF Mate 的群馬縣道 33 號介紹](https://jafmate.jp/drive/driveroute_20231120.html) 描述的森林、長直線和連續彎。AE86 採用使用者提供的車模，EVO VI、賽道路線與介面自行製作。里程、坡度、彎形和限時依遊戲節奏設計，沒有使用實測 GPS 路線。

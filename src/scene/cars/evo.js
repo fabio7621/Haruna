@@ -1,7 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { texture } from "./car.js";
+import { texture } from "../textures.js";
 
 const { sin, cos, PI, abs, exp, max, min, sqrt } = Math;
 const V = (...p) => new T.Vector3(...p);

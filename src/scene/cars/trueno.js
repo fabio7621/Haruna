@@ -1,6 +1,6 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { texture } from "./car.js";
+import { texture } from "../textures.js";
 
 // Parse the embedded bytes only once. No file fetch or external decoder is needed.
 let asset;

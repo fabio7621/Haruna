@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { prepareShare } from "./share.js";
+import { prepareShare } from "../src/ui/share.js";
 
 const filename = "touge-rush-iroha.png";
 const title = "TOUGE RUSH 伊呂波坂";

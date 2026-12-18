@@ -1,4 +1,4 @@
-import { clamp } from "./model.js";
+import { clamp } from "../game/model.js";
 
 // Angle controls breakaway. Speed keeps a parking-speed slide quiet.
 export function skidStrength(speed, slip) {

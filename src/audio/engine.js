@@ -1,4 +1,4 @@
-import { clamp } from "./model.js";
+import { clamp } from "../game/model.js";
 
 // At 3600 rpm an inline four fires 120 times per second. Bake two synchronized
 // loops once, wrapping each pulse's decay across the seam.

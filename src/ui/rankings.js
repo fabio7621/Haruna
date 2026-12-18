@@ -1,6 +1,6 @@
-import { courseFromKey, courseKey, routeMap } from "./course.js";
-import { rivalLevels, trackFor } from "./model.js";
-import { standings } from "./players.js";
+import { courseFromKey, courseKey, routeMap } from "../game/course.js";
+import { rivalLevels, trackFor } from "../game/model.js";
+import { standings } from "../game/players.js";
 
 // Keep the selected race first. Browse only combinations with saved times,
 // using the same keys as the game so old and new results stay comparable.

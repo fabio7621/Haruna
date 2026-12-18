@@ -1,6 +1,6 @@
 import { RepeatWrapping } from "three";
-import { texture } from "./car.js";
-import { point as harunaPoint } from "./model.js";
+import { texture } from "../textures.js";
+import { point as harunaPoint } from "../../game/model.js";
 
 // Each four-metre sheet wraps around a post. The bolt heads and overlaps are
 // baked into the grain so they filter out smoothly on the way into a bend.

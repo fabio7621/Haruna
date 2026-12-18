@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bindKey, keyAction, keymap, keyText } from "./keyboard.js";
+import { bindKey, keyAction, keymap, keyText } from "../src/input/keyboard.js";
 
 const defaults = keymap();
 for (const [code, action] of [

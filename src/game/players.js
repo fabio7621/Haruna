@@ -1,6 +1,6 @@
-import { driverName } from "./arcade.js";
-import { drivers } from "./reactions.js";
-import { wheelSizes, lockDistances } from "./steering.js";
+import { driverName } from "../ui/arcade.js";
+import { drivers } from "../ui/reactions.js";
+import { wheelSizes, lockDistances } from "../input/steering.js";
 
 export const maxPlayers = 5;
 
