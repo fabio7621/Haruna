@@ -5,12 +5,13 @@ export const { ends, turns, length } = haruna;
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wetGrip = 0.78;
 export const exitBoostDuration = 0.4;
+const boostPower = 1.15;
 
-// Brake marker before entry and maximum lead for a defensive move, in metres.
+// Brake marker and defensive range in metres, exit boost in seconds.
 export const rivalLevels = {
-  easy:   { label: "簡單", speed: 0.89, corner: 0.74,  brake: 12, acceleration: 0.85, chase: 0.7,  defend: 0 },
-  normal: { label: "標準", speed: 1,    corner: 0.82,  brake: 7,  acceleration: 1,    chase: 1,    defend: 13 },
-  hard:   { label: "困難", speed: 1.09, corner: 0.915, brake: 3,  acceleration: 1.1,  chase: 1.35, defend: 22 },
+  easy:   { label: "簡單", speed: 0.89, corner: 0.74,  brake: 12, acceleration: 0.85, chase: 0.7,  defend: 0,  boost: exitBoostDuration },
+  normal: { label: "標準", speed: 1,    corner: 0.82,  brake: 7,  acceleration: 1,    chase: 1,    defend: 13, boost: exitBoostDuration },
+  hard:   { label: "困難", speed: 1.09, corner: 0.915, brake: 3,  acceleration: 1.1,  chase: 1.35, defend: 26, boost: 0.8 },
 };
 export function difficultyFor(value) {
   return typeof value === "string" && Object.hasOwn(rivalLevels, value) ? value : "normal";
@@ -119,6 +120,9 @@ export function initial(ae86 = false, course = {}) {
     blockCooldown: 0,
     rivalBraking: false,
     rivalYaw: 0,
+    rivalSlip: 0,
+    rivalExit: null,
+    rivalBoost: 0,
     contact: false,
     impacts: [],
     push: 0,
@@ -137,32 +141,47 @@ export function powerFactor(kmh) {
 
 // Track the actual bend through the straightening phase, even after the HUD
 // has advanced to the next turn. A clean exit pays out at most once per bend.
-function updateExit(p, gas, hand, dt, scraped) {
-  const blocked = scraped || p.hit > 0 || p.contact || p.bump > 0;
-  p.boost = blocked || p.braking || !gas || p.boost <= dt + 1e-9 ? 0 : p.boost - dt;
-  const turn = nextTurn(p.s, p, 32);
-  if (!turn || p.s < turn[0]) return;
+function exitFor(p, s, previous, handbrake = false) {
+  const turn = nextTurn(s, p, 32);
+  if (!turn || s < turn[0]) return null;
   const [start, span, angle] = turn;
-  if (p.exit?.start !== start)
-    p.exit = { start, drift: 0, pulls: p.handbrake ? 1 : 0, held: 0, closed: false };
-  const exit = p.exit;
-  if (exit.closed) return;
-  if (hand) {
-    if (!p.handbrake) exit.pulls++;
-    exit.held += dt;
-  }
+  if (previous?.start === start) return previous;
+  return {
+    start, end: start + span, side: Math.sign(angle), drift: 0,
+    pulls: handbrake ? 1 : 0, held: 0, closed: false,
+  };
+}
+
+function boostLeft(boost, dt, cancelled) {
+  return cancelled || boost <= dt + 1e-9 ? 0 : boost - dt;
+}
+
+function earnsBoost(exit, dt, s, v, slip, blocked, ready) {
+  if (!exit || exit.closed) return false;
   if (blocked || exit.pulls > 1 || exit.held > 0.85) {
     exit.closed = true;
-    return;
+    return false;
   }
-  const remaining = start + span - p.s;
-  if (remaining > 0 && p.v > 10 && p.slip * Math.sign(angle) > 0.18)
-    exit.drift += dt;
-  if (remaining < 18 && exit.drift >= 0.15 && gas >= 0.55 && !p.braking && p.v > 10 &&
-      Math.abs(p.dir) < 0.16 && Math.abs(p.slip) < 0.105 && Math.abs(p.steer) < 0.42) {
+  if (v <= 10) return false;
+  const remaining = exit.end - s;
+  if (remaining > 0 && slip * exit.side > 0.18) exit.drift += dt;
+  if (!ready || remaining >= 18 || exit.drift < 0.15 || Math.abs(slip) >= 0.105)
+    return false;
+  exit.closed = true;
+  return true;
+}
+
+function updateExit(p, gas, hand, dt, scraped) {
+  const blocked = scraped || p.hit > 0 || p.contact || p.bump > 0;
+  p.boost = boostLeft(p.boost, dt, blocked || p.braking || !gas);
+  p.exit = exitFor(p, p.s, p.exit, p.handbrake);
+  if (p.exit && !p.exit.closed && hand) {
+    if (!p.handbrake) p.exit.pulls++;
+    p.exit.held += dt;
+  }
+  const ready = gas >= 0.55 && !p.braking && Math.abs(p.dir) < 0.16 && Math.abs(p.steer) < 0.42;
+  if (earnsBoost(p.exit, dt, p.s, p.v, p.slip, blocked, ready))
     p.boost = exitBoostDuration;
-    exit.closed = true;
-  }
 }
 // Keep contacts across physics substeps. A sustained scrape produces short,
 // spaced bursts instead of one burst per solver iteration.
@@ -261,7 +280,7 @@ export function tick(
   // RWD loses more launch traction than AWD. Both cars lose braking grip.
   const drive = p.rain ? 1 - (p.ae86 ? 0.18 : 0.1) * clamp(1.25 - v / 42, 0.3, 1) : 1;
   power *= powerFactor(speed);
-  if (p.boost > 0 && !brake && !hand) power *= 1.15;
+  if (p.boost > 0 && !brake && !hand) power *= boostPower;
   let acc =
     power * gas * (p.ae86 ? 0.94 : 1) * (1 - 0.55 * hand) * drive +
     slope * 9.81 -
@@ -312,6 +331,10 @@ export function tick(
   p.handbrake = hand;
 }
 
+const holdLaneGap = 6; // metres between car centres
+const contestSpeed = 6; // maximum lateral speed in m/s
+const occupiedLane = 1.6; // switch sides if the player moves this far off centre
+
 // Commit to one line from the visible approach. A feint can open the other side.
 function defenseLine(p, dt, level, turn) {
   const lead = p.op - p.s;
@@ -319,26 +342,45 @@ function defenseLine(p, dt, level, turn) {
   p.blockCooldown = Math.max(0, p.blockCooldown - dt);
   if (p.block) {
     p.block.remaining -= dt;
-    if (p.block.remaining > 0 && lead > 6 && lead < level.defend + 5)
+    if (p.block.remaining > 0 && lead > holdLaneGap && lead < level.defend + 5)
       return p.block.line;
     p.block = null;
     p.blockCooldown = hard ? 0.85 : 1.8;
   }
   // Keep the current lane while the cars are close enough to overlap.
-  if (Math.abs(lead) <= 6) return p.ow;
+  if (Math.abs(lead) <= holdLaneGap) return p.ow;
   const closing = p.v * Math.cos(p.dir) - p.ov;
-  if (p.blockCooldown || p.attackSide || lead <= 6 || lead > level.defend ||
-      p.v < 10 || closing < (hard ? 0.5 : 1.5) || p.bump || p.hit) return null;
+  const entry = turn && turn[0] - p.op < 1.55 * p.ov && p.op < turn[0] + turn[1] / 2;
+  // Protect the apex even against a car keeping pace just behind us.
+  const minClosing = hard ? (entry && lead < 15 ? -0.5 : 0.5) : 1.5;
+  if (p.blockCooldown || p.attackSide || lead < 0 || lead > level.defend ||
+      p.v < 10 || closing < minClosing || p.bump || p.hit) return null;
 
-  // Cover the approaching car on a straight, shade the inside on corner entry.
-  const aim = p.w + clamp(p.v * Math.sin(p.dir) * (hard ? 0.26 : 0.12), -1.2, 1.2);
-  const inside = turn && turn[0] - p.op < 1.25 * p.ov ? Math.sign(turn[2]) : 0;
-  const target = inside ? 0.8 * aim + 0.65 * inside : aim;
+  // Predict from visible movement once. Leave room to switch back outside.
+  const aim = p.w + clamp(p.v * Math.sin(p.dir) * (hard ? 0.36 : 0.12), -1.2, 1.2);
+  const inside = turn ? Math.sign(turn[2]) : 0;
+  let target = aim;
+  // A car at 3 m leaves less than one car width to the inside rail.
+  if (hard && entry && aim * inside > -1.2) target = 3 * inside;
+  else if (!hard && turn && turn[0] - p.op < 1.25 * p.ov)
+    target = 0.8 * aim + 0.65 * inside;
   p.block = {
     line: clamp(target, -3.5, 3.5),
-    remaining: hard ? (turn ? 1.45 : 1.9) : 0.85,
+    remaining: hard ? (entry || !turn ? 1.9 : 1.45) : 0.85,
   };
   return p.block.line;
+}
+
+function passingSide(p, gap, curve, turn, hard) {
+  const offset = p.ow - p.w;
+  const inside = hard && turn && turn[0] - p.op < 2 * p.ov ? Math.sign(turn[2]) : 0;
+  const side = Math.abs(p.w) > 0.9 ? -Math.sign(p.w) : inside || Math.sign(curve || offset || 1);
+  if (!hard || offset * side >= 0 || -side * p.w > occupiedLane) return side;
+
+  // Leave time to straighten after crossing and before holding the lane at 6 m.
+  const crossingTime = (2.5 + Math.abs(offset)) / contestSpeed + 0.3;
+  const closing = p.ov - p.v * Math.cos(p.dir);
+  return gap - holdLaneGap < closing * crossingTime ? -side : side;
 }
 
 function driveRival(p, dt) {
@@ -346,7 +388,8 @@ function driveRival(p, dt) {
   const gap = p.s - p.op;
   const turn = nextTurn(p.op, p);
   const traction = p.rain ? wetGrip : 1;
-  const climb = p.uphill ? -at(p.op, p).slope * 9.81 : 0;
+  const road = at(p.op, p);
+  const climb = p.uphill ? -road.slope * 9.81 : 0;
   // Hard can push further when dropped and builds pace after halfway.
   // The extra pace fades with the gap and is zero when the rival leads.
   const hard = p.difficulty === "hard";
@@ -362,32 +405,47 @@ function driveRival(p, dt) {
         ),
       )
     : straight;
-  const acceleration = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) * level.acceleration *
-    powerFactor(p.ov * 3.6) * Math.sqrt(traction) - 2 * climb;
+  const powering = goal > p.ov;
+  const power = (p.op < 90 ? 6.6 : 4.9 + 1.65 * chase) * level.acceleration *
+    powerFactor(p.ov * 3.6) * Math.sqrt(traction);
+  const acceleration = power * (powering && p.rivalBoost > 0 ? boostPower : 1) - 2 * climb;
   p.rivalBraking = goal < p.ov - 0.25;
   p.ov += clamp(goal - p.ov, -(9.8 * traction + climb) * dt, acceleration * dt);
   p.op += p.ov * dt;
 
   const curve = at(p.op + 12, p).k;
   if (gap > 40 || gap < -9) p.attackSide = 0;
-  if (gap > 6 && gap < 32 && (!p.attackSide || p.attackSide * p.w > 1.6)) {
-    // Prefer the apex if there is room, otherwise take the outside.
-    p.attackSide =
-      Math.abs(p.w) > 0.9
-        ? -Math.sign(p.w)
-        : Math.sign(curve || p.ow - p.w || 1);
-  }
+  if (gap > holdLaneGap && gap < (hard ? 38 : 32) &&
+      (!p.attackSide || p.attackSide * p.w > occupiedLane))
+    p.attackSide = passingSide(p, gap, curve, turn, hard);
   const guard = level.defend ? defenseLine(p, dt, level, turn) : null;
-  const line = guard ?? (p.attackSide ? p.attackSide * 3.15 : 1.35 + 1.45 * Math.tanh(curve * 80));
-  const lateral = clamp((line - p.ow) * 2.6, -5, 5);
+  const passWidth = hard ? clamp(2.7 + p.attackSide * p.w, 3.15, 4.1) : 3.15;
+  const line = guard ?? (p.attackSide ? p.attackSide * passWidth : 1.35 + 1.45 * Math.tanh(curve * 80));
+  const contest = hard && (p.block || p.attackSide);
+  const lateral = contest
+    ? clamp((line - p.ow) * 3.8, -contestSpeed, contestSpeed)
+    : clamp((line - p.ow) * 2.6, -5, 5);
   const ow = p.ow + (lateral + p.rivalPush) * dt;
-  if (Math.abs(ow) > 4.45) railImpact(p, ow, true);
+  const scraped = Math.abs(ow) > 4.45;
+  if (scraped) railImpact(p, ow, true);
   p.ow = clamp(ow, -4.45, 4.45);
   p.rivalPush *= Math.exp(-6 * dt);
   const heading = Math.atan2(lateral, Math.max(14, p.ov));
-  p.rivalYaw += (heading - p.rivalYaw) * (1 - Math.exp(-12 * dt));
+  // The rival follows a path. Model its tail sliding in tight turns from
+  // the road's yaw rate, separately from the heading used for lane changes.
+  const slip = clamp(0.55 * road.k * p.ov / Math.sqrt(traction), -0.3, 0.3);
+  const response = 1 - Math.exp(-12 * dt);
+  p.rivalSlip += (slip - p.rivalSlip) * response;
+  p.rivalYaw += (heading + slip - p.rivalYaw) * response;
   p.contact = false;
   if (Math.abs(p.s - p.op) < 6) resolveContact(p, lateral);
+
+  const blocked = scraped || p.contact || p.bump > 0;
+  p.rivalBoost = boostLeft(p.rivalBoost, dt, blocked || !powering);
+  p.rivalExit = exitFor(p, p.op, p.rivalExit);
+  const ready = powering && Math.abs(p.rivalYaw - p.rivalSlip) < 0.16;
+  if (earnsBoost(p.rivalExit, dt, p.op, p.ov, p.rivalSlip, blocked, ready))
+    p.rivalBoost = level.boost;
 }
 
 // Oriented footprints in the same ground plane as point(), with -Z forward.

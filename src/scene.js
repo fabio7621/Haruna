@@ -609,9 +609,9 @@ export function createScene(canvas, reduceMotion) {
       opponent.update(
         p.rivalBraking,
         0,
+        p.rivalSlip,
         0,
-        0,
-        { s: p.op, v: p.ov, steer: p.rivalYaw },
+        { s: p.op, v: p.ov, steer: p.rivalYaw - p.rivalSlip },
         dt,
       );
       opponent.rotation.set(

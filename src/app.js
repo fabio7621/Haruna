@@ -1,5 +1,9 @@
 import { drivers, columns, createReactions } from "./reactions.js";
-import { bindSteering, guardGameGestures, throttle } from "./steering.js";
+import { loadPlayers, maxPlayers, newPlayer, recordFinish, savePlayer } from "./players.js";
+import { flipCard } from "./card-flip.js";
+import { rankings } from "./rankings.js";
+import { bindSteering, guardGameGestures, throttle, wheelSizes, lockDistances } from "./steering.js";
+import { keyAction, keymap, keyText, keyboardSettings, shortcutTitles } from "./keyboard.js";
 import { createController } from "./gamepad.js";
 import { loadTrueno } from "./trueno.js";
 import {
@@ -35,10 +39,8 @@ import {
 const $ = (id) => document.getElementById(id);
 // Canvas road signs are drawn once, before any kana appear in the DOM.
 const signFont = document.fonts.load('800 48px "Noto Sans TC"', signText).catch(() => {});
-const steering = bindSteering($("steering"));
 const pad = createController(navigator);
 const deadZones = [0.06, 0.12, 0.2, 0.3];
-window.addEventListener("resize", steering.reset);
 const icons = {
   auto: "M3 11l2-6h14l2 6m-18 0h18l1 2v5H2v-5ZM3 18v2h3v-2m12 0v2h3v-2M5 14h2m10 0h2m-9 1h4",
   music:
@@ -93,20 +95,18 @@ let opts = {
   deadZone: 0.12,
   assist: true,
   view: 0,
-  bests: {},
-  bestSplits: {},
-  name: "PLAYER",
-  avatar: 0,
-  level: 1,
 };
 try {
-  Object.assign(opts, JSON.parse(localStorage.getItem("touge-v1")));
+  opts = { ...opts, ...JSON.parse(localStorage.getItem("touge-v1")) };
 } catch {}
+loadPlayers(opts);
+const currentPlayer = () => opts.players[opts.activePlayer];
+const steering = bindSteering($("steering"), () => currentPlayer().steeringLock);
+window.addEventListener("resize", steering.reset);
+const touchLayout = matchMedia("(pointer: coarse), (max-width: 800px)");
 opts.track = trackFor(opts).id;
 opts.difficulty = difficultyFor(opts.difficulty);
-opts.name = driverName(opts.name);
 if (!deadZones.includes(opts.deadZone)) opts.deadZone = 0.12;
-if (![0, 1, 2, 3].includes(opts.avatar)) opts.avatar = 0;
 const save = () => {
   try {
     localStorage.setItem("touge-v1", JSON.stringify(opts));
@@ -295,7 +295,7 @@ function toggleMusic() {
 $("musicKey").onclick = toggleMusic;
 let react, hideQuipAt;
 const lineIndex = drivers.map(() => ({ impact: 0, passed: 0, lead: 0 }));
-const rivalIndex = () => (opts.avatar + 1) % drivers.length;
+const rivalIndex = () => (currentPlayer().avatar + 1) % drivers.length;
 const portraits = ["0 0", "100% 0", "0 100%", "100% 100%"];
 document.body.style.setProperty("--driver-sheet", "url(" + $("driverSheet").src + ")");
 function expression(face, avatar, event) {
@@ -317,8 +317,9 @@ function reaction(event) {
     hideQuipAt = 0;
     return;
   }
-  expression(bubble.querySelector(".portrait"), opts.avatar, event);
-  $("quipLine").textContent = nextLine(opts.avatar, event);
+  const { avatar } = currentPlayer();
+  expression(bubble.querySelector(".portrait"), avatar, event);
+  $("quipLine").textContent = nextLine(avatar, event);
   hideQuipAt = elapsed + 1.25;
 }
 function setCondition(button, title, glyph, name, code) {
@@ -343,6 +344,8 @@ function levelIndex(step = 0) {
   return (levels.indexOf(opts.difficulty) + step + levels.length) % levels.length;
 }
 function refresh() {
+  syncKeyboard();
+  $("hud").dataset.wheel = currentPlayer().wheelSize;
   const track = trackFor(opts), iroha = track.id === "iroha";
   const label = direction(opts);
   const grade = !opts.uphill ? "DOWNHILL" : iroha ? "REVERSE" : "HILL CLIMB";
@@ -364,7 +367,9 @@ function refresh() {
   $("home").classList.toggle("rainy", opts.rain);
   $("introCourse").textContent = summary;
   $("routeHud").textContent = label + (opts.rain ? " 雨" : " 晴");
-  setDriver(document.body, opts.name, opts.avatar);
+  $("playerNumber").textContent = "P" + (opts.activePlayer + 1);
+  setDriver($("profile"), currentPlayer());
+  setDriver($("hud"), currentPlayer());
   $("raceType").textContent = opts.battle ? "雙車追走・" + rivalLevels[opts.difficulty].label : "計時挑戰";
   musicIcon();
   previewUI();
@@ -476,26 +481,33 @@ panel.onclick = (e) => {
       back();
   }
 };
-function setDriver(root, name, avatar) {
+function setDriver(root, { name, avatar, level, bests }) {
   root.style.setProperty("--portrait", portraits[avatar]);
   for (const field of root.querySelectorAll("[data-name]"))
     field.textContent = name;
   for (const field of root.querySelectorAll("[data-level]"))
-    field.textContent = opts.level;
+    field.textContent = level;
   for (const field of root.querySelectorAll("[data-best]"))
-    field.textContent = fmt(opts.bests[record()]);
+    field.textContent = fmt(bests[record()]);
   for (const field of root.querySelectorAll("[data-car]"))
     field.textContent = opts.ae86
       ? "TRUENO GT-APEX (AE86)"
       : "LANCER EVOLUTION VI";
 }
 $("entry").append($("driverCard").content.cloneNode(true));
+$("leaderboard").onclick = () => {
+  modal("排行榜", "RANKING", $("rankingView").innerHTML);
+  panel.className = "rankings";
+  rankings(panel, opts, portraits, fmt);
+};
 $("profile").onclick = () => {
-  let avatar = opts.avatar;
+  let index = opts.activePlayer;
+  let player = currentPlayer(), avatar = player.avatar;
   modal(
     "玩家字卡",
-    "DRIVER",
+    "DRIVER　" + opts.players.length + " / " + maxPlayers,
     `
+    <div id="roster" role="group" aria-label="切換玩家"></div>
     <div class="driver-sample"><div id="cardPreview"></div>
       <div id="emotes" role="group" aria-label="試看車手表情">
         <button data-face="impact">撞車</button><button data-face="passed">被超車</button><button data-face="lead">超車</button>
@@ -508,12 +520,12 @@ $("profile").onclick = () => {
     </form>`,
   );
   panel.className = "editor";
-  const preview = $("cardPreview"),
-    input = $("nickname");
+  panel.scrollTop = 0;
+  const preview = $("cardPreview"), input = $("nickname"), roster = $("roster");
   preview.append($("driverCard").content.cloneNode(true));
-  input.value = opts.name;
-  const updatePreview = () =>
-    setDriver(preview, driverName(input.value), avatar);
+  const updatePreview = () => setDriver(preview, {
+    ...player, name: driverName(input.value), avatar,
+  });
   input.oninput = updatePreview;
   let mood;
   function showSample(kind) {
@@ -528,7 +540,6 @@ $("profile").onclick = () => {
   for (const button of $("emotes").children)
     button.onclick = () =>
       showSample(mood === button.dataset.face ? null : button.dataset.face);
-  showSample(null);
   const choices = panel.querySelector(".choices");
   ["藍色外套男車手", "紅色外套女車手", "銀髮男車手", "黃衣女車手"].forEach(
     (label, i) => {
@@ -536,7 +547,6 @@ $("profile").onclick = () => {
       button.type = "button";
       button.className = "portrait";
       button.setAttribute("aria-label", label);
-      button.setAttribute("aria-pressed", i === avatar);
       button.onclick = () => {
         choices.children[avatar].setAttribute("aria-pressed", false);
         avatar = i;
@@ -547,15 +557,61 @@ $("profile").onclick = () => {
       choices.append(button);
     },
   );
+  function showPlayer() {
+    const adding = index === opts.players.length;
+    player = opts.players[index] ?? newPlayer(index);
+    avatar = player.avatar;
+    input.value = player.name;
+    $("editDriver").querySelector(".action").textContent = adding ? "建立並使用" : "儲存字卡";
+    [...roster.children].forEach((button, i) =>
+      button.setAttribute("aria-pressed", i === index));
+    [...choices.children].forEach((button, i) =>
+      button.setAttribute("aria-pressed", i === avatar));
+    showSample(null);
+    updatePreview();
+  }
+  for (let i = 0; i < Math.min(maxPlayers, opts.players.length + 1); i++) {
+    const button = document.createElement("button");
+    const saved = opts.players[i];
+    if (saved) {
+      button.innerHTML = '<i>P' + (i + 1) + '</i><span></span>';
+      button.lastElementChild.textContent = saved.name;
+      button.title = saved.name;
+    } else {
+      button.className = "add-player";
+      button.innerHTML = '<i aria-hidden="true">＋</i><span>新增玩家</span>';
+    }
+    button.onclick = () => {
+      if (index === i) return;
+      const step = i - index;
+      index = i;
+      flipCard(preview, () => {
+        if (saved) {
+          opts.activePlayer = i;
+          refresh();
+        }
+        showPlayer();
+      }, step);
+      if (!saved && !coarsePointer.matches) input.select();
+    };
+    roster.append(button);
+  }
+  roster.onkeydown = event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const n = roster.children.length;
+    const next = roster.children[(index + (event.key === "ArrowLeft" ? -1 : 1) + n) % n];
+    next.focus();
+    next.click();
+  };
   $("editDriver").onsubmit = (event) => {
     event.preventDefault();
-    opts.name = driverName(input.value);
-    opts.avatar = avatar;
+    if (!savePlayer(opts, index, input.value, avatar)) return;
     refresh();
     panel.close();
   };
-  updatePreview();
-  choices.children[avatar].focus({ preventScroll: true });
+  showPlayer();
+  roster.children[index].focus({ preventScroll: true });
 };
 // Home switches apply immediately. The course dialog keeps a separate draft.
 const trackOrder = Array.from($("courseSelect").content.querySelectorAll("[data-track]"),
@@ -623,7 +679,7 @@ $("course").onclick = async (event) => {
     $("routeLength").textContent = (track.length / 1000).toFixed(1);
     $("turnCount").textContent = track.turns.length;
     $("routeMap").setAttribute("aria-label", track.name + direction(draft) + "路線圖");
-    $("courseBest").textContent = fmt(opts.bests[courseKey(draft)]);
+    $("courseBest").textContent = fmt(currentPlayer().bests[courseKey(draft)]);
     $("condition").textContent = conditions(draft);
     const section = draft.uphill ? 2 : 3;
     $("courseAdvice").textContent = iroha
@@ -700,7 +756,74 @@ function moveCourse(horizontal, step) {
     (next.querySelector('[aria-pressed="true"]') || next).focus();
   }
 }
+let bindings;
+function syncKeyboard() {
+  bindings = keymap(currentPlayer().bindings);
+  shortcutTitles(bindings);
+}
+const wheelNames = ["小型", "標準", "大型"];
+function steeringSettings() {
+  const player = currentPlayer();
+  let { wheelSize, steeringLock } = player;
+  const leave = () => {
+    if (state === "paused") pauseMenu();
+    else settings();
+  };
+  modal(
+    "手機轉向",
+    "STEERING",
+    $("steeringView").innerHTML,
+    [["套用設定", () => {
+      Object.assign(player, { wheelSize, steeringLock });
+      $("hud").dataset.wheel = wheelSize;
+      save();
+      ping();
+      leave();
+    }, "action"]],
+    leave,
+  );
+  panel.className = "steering-settings";
+  $("wheelDriver").textContent = player.name;
+  const demo = $("wheelDemo");
+  const value = $("wheelValue");
+  demo.append($("steering").querySelector(".steering-rail").cloneNode(true));
+  const preview = bindSteering(demo, () => steeringLock);
+  function readout() {
+    const n = Math.round(preview.axis * 100);
+    value.textContent = (n < 0 ? "← " : n > 0 ? "→ " : "") + Math.abs(n) + "%";
+  }
+  for (const event of ["pointermove", "pointerup", "pointercancel", "lostpointercapture"])
+    demo.addEventListener(event, readout);
+  function choices(id, labels, selected, apply) {
+    const group = $(id);
+    function select(index) {
+      preview.reset();
+      readout();
+      apply(index);
+      [...group.children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
+    }
+    labels.forEach((text, i) => {
+      const button = document.createElement("button");
+      button.textContent = text;
+      button.onclick = () => select(i);
+      group.append(button);
+    });
+    select(selected);
+  }
+  choices("wheelSizes", wheelNames, wheelSizes.indexOf(wheelSize), i => {
+    wheelSize = wheelSizes[i];
+    demo.dataset.wheel = wheelSize;
+  });
+  choices("wheelResponse", ["低", "標準", "高"], lockDistances.indexOf(steeringLock), i => {
+    steeringLock = lockDistances[i];
+  });
+  panel.scrollTop = 0;
+}
 function settings() {
+  const sizeName = wheelNames[wheelSizes.indexOf(currentPlayer().wheelSize)];
+  const touchOption = touchLayout.matches
+    ? `<button id="steeringSetup" class="option split">手機轉向<span>方向盤・${sizeName}</span></button>`
+    : "";
   let options = [
     ["變速箱", "manual", opts.manual ? "手排 MT" : "自排 AT"],
     ["轉向輔助", "assist", opts.assist ? "開啟" : "低輔助"],
@@ -713,8 +836,10 @@ function settings() {
     "遊戲設定",
     "SETTINGS",
     `<p>點選各項即可切換。對手強度只影響雙車追走，各強度的最佳成績分開儲存。</p>
+    ${touchOption}
+    <button id="keyboardSetup" class="option split">鍵盤設定<span>自訂按鍵</span></button>
     <button id="padSetup" class="option split">手把設定<span id="padStatus"></span></button>`,
-    options.map(([n, k, v]) => [
+    options.map(([n, k, v], index) => [
       n + "<span>‹　" + v + "　›</span>",
       () => {
         if (k === "sound") toggleSound();
@@ -722,13 +847,25 @@ function settings() {
         else opts[k] = k === "view" ? (opts.view + 1) % 3 : !opts[k];
         refresh();
         settings();
-        panel
-          .querySelectorAll(".option")
-          [1 + options.findIndex((t) => t[1] === k)].focus();
+        panel.querySelectorAll(".game-option")[index].focus();
       },
-      "option split",
+      "option split game-option",
     ]),
   );
+  if ($("steeringSetup")) $("steeringSetup").onclick = steeringSettings;
+  $("keyboardSetup").onclick = () => keyboardSettings({
+    modal, panel, player: currentPlayer(),
+    apply(draft) {
+      currentPlayer().bindings = draft;
+      syncKeyboard();
+      save();
+      ping();
+    },
+    back() {
+      settings();
+      $("keyboardSetup").focus();
+    },
+  });
   $("padSetup").onclick = controllerSettings;
   updateControllerPanel();
 }
@@ -806,25 +943,35 @@ function controllerSettings() {
 const row = (a, b) => '<div class="row">' + a + "<b>" + b + "</b></div>";
 function help() {
   const track = trackFor(opts);
+  const key = action => keyText(bindings, action);
   modal(
     "操作說明",
     "HOW TO PLAY",
-    row("Xbox ／ PS 手把", "遊戲設定 → 手把設定") +
-      row("編輯玩家字卡", "主畫面按 P") +
-      row("賽中音樂開關", "M") +
-      row("賽道、方向與天候", "主畫面按 R") +
+    row("自訂按鍵", "遊戲設定 → 鍵盤設定") +
+      row("Xbox ／ PS 手把", "遊戲設定 → 手把設定") +
+      row("切換或編輯玩家", key("profile")) +
+      row("排行榜", key("leaderboard")) +
+      row("賽中音樂開關", key("music")) +
+      row("賽道、方向與天候", key("course")) +
       row("追走對手強度", "選到強度列後按 ← →") +
-      row("主畫面選車", "V　AE86 / EVO VI") +
-      row("切換變速箱", "T　自排 / 手排") +
-      row("油門 ／ 煞車", "↑ ↓　W S") +
-      row("左右轉向", "← →　A D") +
-      row("手煞車", "SPACE") +
-      row("降檔 ／ 升檔（手排）", "Q ／ E") +
-      row("切換視角 ／ 暫停", "C ／ ESC") +
-      "<p>手機在左下方左右拖曳轉向，拖得越遠轉得越多，放開回正。右手可同時踩踏板，手排用 ＋／− 換檔。</p>" +
+      row("主畫面選車", key("vehicle")) +
+      row("切換變速箱", key("gearbox")) +
+      row("油門", key("gas")) +
+      row("煞車", key("brake")) +
+      row("左轉", key("left")) +
+      row("右轉", key("right")) +
+      row("手煞車", key("hand")) +
+      row("降檔（手排）", key("downshift")) +
+      row("升檔（手排）", key("upshift")) +
+      row("切換視角", key("view")) +
+      row("暫停", "ESC / " + key("pause")) +
+      `<p>點左上角字卡可新增或切換玩家，這台裝置最多可存 ${maxPlayers} 位。每位玩家有自己的等級、成績和鍵盤設定。</p>` +
+      "<p>點主畫面的獎盃查看同組排行。在「我的紀錄」點選一筆成績，就能查看該組所有玩家的最佳時間。</p>" +
+      "<p>手機在左下方左右拖曳轉向，拖得越遠轉得越多，放開回正。右手可同時踩踏板，手排用 ＋／− 換檔。從遊戲設定或暫停選單進入「手機轉向」，就能試轉並調整方向盤大小和靈敏度。</p>" +
       `<p>進彎前減速，轉向時輕點手煞車。甩尾後回正車身，乾淨補油出彎可獲得最多 ${exitBoostDuration} 秒的 BOOST。</p>` +
-      "<p>追走時，標準和困難對手會搶先封線。先引他守一邊，再換到另一側超車。</p>" +
-      "<p>點山名兩旁的箭頭或左右滑動山名即可換山。點下方按鍵切換方向和天候。點山名或按 R 查看路線圖，用上下鍵移動、左右鍵切換，按 Enter 確定。</p>" +
+      `<p>追走對手也能甩尾出彎拿 BOOST。簡單和標準最多 ${exitBoostDuration} 秒，困難最多 ${rivalLevels.hard.boost} 秒。對手加速時，右上角會顯示「對手 BOOST」。</p>` +
+      "<p>標準對手會封線，困難對手還會在入彎前關門。先佯攻內側，等它守住內線，再從外側超車。</p>" +
+      `<p>點山名兩旁的箭頭或左右滑動山名即可換山。點下方按鍵切換方向和天候。點山名或按 ${key("course")} 查看路線圖，用上下鍵移動、左右鍵切換，按 Enter 確定。</p>` +
       `<p>${track.name}起始 ${track.startTime} 秒，通過三個檢查點各加 ${track.bonus} 秒。計時挑戰比最短完賽時間，雙車追走還需搶先對手抵達終點。</p>`,
     [["知道了", () => back(), "action"]],
     state === "paused" ? pauseMenu : () => panel.close(),
@@ -902,7 +1049,7 @@ async function start() {
   left = trackFor(p).startTime;
   cp = 0;
   splits = [];
-  previousSplits = opts.bestSplits[record()];
+  previousSplits = currentPlayer().bestSplits[record()];
   react = createReactions();
   reaction(null);
   go = 3 + introDuration;
@@ -937,12 +1084,15 @@ function pauseMenu() {
       '<p class="zoom-hint">畫面已放大，請用兩指向內捏合，恢復後再繼續競速。</p>',
     [
       ["繼續競速", resume, "action"],
+      ...(touchLayout.matches ? [["手機轉向", steeringSettings]] : []),
       ["重新開始", start],
       ["操作說明", help],
       ["返回主畫面", home],
     ],
     resume,
   );
+  panel.className = "pause-menu";
+  panel.scrollTop = 0;
 }
 function pause() {
   if (!["ready", "race"].includes(state)) return;
@@ -970,16 +1120,9 @@ function finish(reason) {
   reaction(null);
   clear();
   volume();
-  let win = reason === "finish",
-    best = win && elapsed < (opts.bests[record()] ?? Infinity);
-  if (win) {
-    opts.level = Math.min(99, opts.level + 1);
-    if (best) {
-      opts.bests[record()] = elapsed;
-      opts.bestSplits[record()] = splits.slice();
-    }
-    save();
-  }
+  const win = reason === "finish";
+  const best = win && recordFinish(currentPlayer(), record(), elapsed, splits);
+  if (win) save();
   const result = raceResult(reason, best);
   const print = makePrint(result).catch(error => {
     console.warn("Result image unavailable", error);
@@ -1003,11 +1146,12 @@ function raceResult(reason, best) {
       ? "時間到"
       : "對手先抵達";
   const now = new Date();
+  const { name, level, avatar } = currentPlayer();
   return {
     title, win, best,
     subtitle: best ? "NEW BEST" : win ? "FINISH" : reason === "time" ? "TIME UP" : "DEFEAT",
     date: [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, "0")).join("."),
-    name: opts.name, level: opts.level, avatar: opts.avatar,
+    name, level, avatar,
     route: track.name + "  /  " + direction(p) + "・" + (p.rain ? "雨夜" : "晴夜"),
     car: (p.ae86 ? "TRUENO AE86" : "LANCER EVO VI") + (opts.manual ? "  /  MT" : "  /  AT"),
     mode: opts.battle ? "雙車追走・" + rivalLevels[p.difficulty].label : "計時挑戰",
@@ -1059,7 +1203,7 @@ function showResult(result, image) {
   );
   panel.className = "result " + (win ? "win" : "loss") + (image ? " printed" : "");
   panel.scrollTop = 0;
-  setDriver(panel, result.name, result.avatar);
+  setDriver(panel, result);
   if (image) bindPrint(image);
 }
 function bindPrint(image) {
@@ -1114,30 +1258,33 @@ function drivingTips() {
       labels + (opts.manual ? (ps ? "　L1 / R1 換檔" : "　LB / RB 換檔") : "");
     return;
   }
+  const key = action => keyText(bindings, action, true);
   $("tips").textContent =
-    "↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　" +
-    (opts.manual ? "Q / E 換檔　" : "") +
-    "C 視角　ESC 暫停";
+    `${key("gas")} 油門　${key("brake")} 煞車　${key("left")} ${key("right")} 轉向　${key("hand")} 手煞車　` +
+    (opts.manual ? `${key("downshift")} / ${key("upshift")} 換檔　` : "") +
+    `${key("view")} 視角　${key("pause")} / ESC 暫停`;
+}
+// Touch buttons hold the action itself. Keyboard events hold physical codes
+// so releasing one source cannot release another source for the same action.
+function held(action) {
+  const [main, alternate] = bindings[action];
+  return keys.has(action) || keys.has(main) || keys.has(alternate);
 }
 function control() {
-  const gas = keys.has("ArrowUp") || keys.has("KeyW") ? 1 : pad.input.gas;
-  const brake = keys.has("ArrowDown") || keys.has("KeyS") ? 1 : pad.input.brake;
-  const hand = keys.has("Space") || pad.input.hand;
+  const gas = held("gas") ? 1 : pad.input.gas;
+  const brake = held("brake") ? 1 : pad.input.brake;
+  const hand = held("hand") || pad.input.hand;
   const automatic = state === "race" && !autoGas.hidden && opts.autoGas;
   return {
-    axis:
-      +(keys.has("ArrowRight") || keys.has("KeyD")) -
-        +(keys.has("ArrowLeft") || keys.has("KeyA")) ||
-      steering.axis ||
-      pad.input.axis,
+    axis: +held("right") - +held("left") || steering.axis || pad.input.axis,
     gas: throttle(gas, brake, hand, automatic),
     brake,
     hand,
   };
 }
-function press(k) {
-  keys.add(k);
-  if (k === "KeyE" || k === "KeyQ") shiftGear(k === "KeyE" ? 1 : -1);
+function press(action, source) {
+  keys.add(source);
+  if (action === "upshift" || action === "downshift") shiftGear(action === "upshift" ? 1 : -1);
 }
 function shiftGear(step) {
   if (state === "race" && opts.manual) {
@@ -1147,7 +1294,7 @@ function shiftGear(step) {
 }
 function moveFocus(step) {
   const items = panel.open
-    ? [...panel.querySelectorAll("button:not(.close):not(:disabled)")]
+    ? [...panel.querySelectorAll("button:not(.close):not(:disabled)")].filter(b => !b.closest("[hidden]"))
     : [
         $("course"),
         $("routeLabel"),
@@ -1160,6 +1307,7 @@ function moveFocus(step) {
         $("help"),
         $("settings"),
         $("profile"),
+        $("leaderboard"),
         $("sound"),
         $("preview"),
       ];
@@ -1253,17 +1401,22 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (panel.open || !$("boot").hidden) return;
-  let k = e.code;
+  if (panel.open || !$("boot").hidden || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const k = e.code;
+  const action = keyAction(bindings, k, state === "home");
   if (state === "home") {
     if (k === "ArrowUp" || k === "ArrowDown") {
       e.preventDefault();
       moveFocus(k === "ArrowUp" ? -1 : 1);
     }
-    if (k === "KeyR" && !e.repeat) $("course").click();
-    if (k === "KeyP" && !e.repeat) $("profile").click();
-    if (k === "KeyV" && !e.repeat) $("vehicle").click();
-    if (k === "KeyT" && !e.repeat) selectTransmission(!opts.manual);
+    if (action) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (action === "gearbox") selectTransmission(!opts.manual);
+        else $(action).click();
+      }
+      return;
+    }
     if ((k === "ArrowLeft" || k === "ArrowRight") && !e.repeat) {
       e.preventDefault();
       chooseSide(k === "ArrowRight");
@@ -1278,32 +1431,17 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (
-    [
-      "ArrowUp",
-      "ArrowDown",
-      "ArrowLeft",
-      "ArrowRight",
-      "Space",
-      "Enter",
-    ].includes(k)
-  )
-    e.preventDefault();
+  if (action || k.startsWith("Arrow") || k === "Space" || k === "Enter") e.preventDefault();
   if (e.repeat) return;
   if (state === "end" || state === "loading") return;
   if (go > 3 && (k === "Enter" || k === "Space")) {
     skipIntro();
     return;
   }
-  if (k === "KeyM") {
-    toggleMusic();
-    return;
-  }
-  if (k === "Escape" || k === "KeyP") {
-    e.preventDefault();
-    pause();
-  } else if (k === "KeyC") camera();
-  else press(k);
+  if (action === "music") toggleMusic();
+  else if (action === "pause") pause();
+  else if (action === "view") camera();
+  else if (action) press(action, k);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", pause);
@@ -1317,19 +1455,20 @@ document.addEventListener("visibilitychange", () => {
     }
   }
 });
+const touchKeys = keymap();
 for (let b of document.querySelectorAll("[data-key]")) {
-  let k = b.dataset.key;
+  const action = keyAction(touchKeys, b.dataset.key);
   b.onpointerdown = (e) => {
     e.preventDefault();
     b.setPointerCapture(e.pointerId);
-    press(k);
+    press(action, action);
     b.classList.add("down");
   };
   b.onlostpointercapture =
     b.onpointerup =
     b.onpointercancel =
       () => {
-        keys.delete(k);
+        keys.delete(action);
         b.classList.remove("down");
       };
   b.oncontextmenu = (e) => e.preventDefault();
@@ -1422,9 +1561,11 @@ function update(dt) {
   $("left").textContent = Math.ceil(left);
   $("left").classList.toggle("urgent", left < 11);
   $("elapsed").textContent = fmt(elapsed);
-  $("rival").textContent = opts.battle
-    ? (p.s >= p.op ? "領先 " : "落後 ") + Math.abs(p.op - p.s).toFixed(1) + " m"
-    : "";
+  if (opts.battle) {
+    $("rivalBoost").hidden = !p.rivalBoost;
+    $("rivalGap").textContent =
+      (p.s >= p.op ? "領先 " : "落後 ") + Math.abs(p.op - p.s).toFixed(1) + " m";
+  }
   courseProgress(p, cp, opts.battle);
   const value = go > 0 ? Math.ceil(go) : elapsed < 0.7 ? "GO!" : "";
   if (go > 0 && $("count").dataset.id !== String(value)) {

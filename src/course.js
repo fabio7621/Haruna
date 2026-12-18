@@ -12,6 +12,24 @@ export function courseKey(options) {
     [+options.battle, +options.assist, +options.manual].join("");
 }
 
+// Recreate the exact race settings for a saved time. Only show known keys
+// on the leaderboard, leaving any other entries intact in the save.
+export function courseFromKey(key) {
+  const tags = key.split("-");
+  const flags = tags.pop();
+  const course = {
+    track: tags.includes("iroha") ? "iroha" : "haruna",
+    uphill: tags.includes("hc"),
+    rain: tags.includes("wet"),
+    ae86: tags.includes("ae86"),
+    difficulty: difficultyFor(tags[0]),
+    battle: flags[0] === "1",
+    assist: flags[1] === "1",
+    manual: flags[2] === "1",
+  };
+  return courseKey(course) === key ? course : null;
+}
+
 export function routeMap(canvas, course) {
   const { length, ends, id } = trackFor(course);
   const ctx = canvas.getContext("2d");

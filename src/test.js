@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import "./share.test.js";
+import "./players.test.js";
+import "./keyboard.test.js";
 import { at, exitBoostDuration, initial, limit, nextTurn, point, powerFactor, tick, trackFor } from "./model.js";
 import { blurStrength, cameraMotion } from "./speed.js";
 import { courseKey, routeMap } from "./course.js";
@@ -112,11 +114,21 @@ for (const { id, ends: [first] } of [haruna, iroha]) {
       const p = initial(false, { ...course, track: id, difficulty });
       p.s = s;
       let frames = 0;
+      const boosted = new Set();
       while (p.op < first && frames < 180 * 120) {
+        const boost = p.rivalBoost;
         tick(p, parked, 1 / 120, true, false, true);
         assert.equal(p.contact, false);
+        if (p.rivalBoost > boost) {
+          const { start, end, drift } = p.rivalExit;
+          assert.ok(!boosted.has(start) && drift >= 0.15);
+          assert.ok(p.op > end - 18 && p.op < end + 32 && Math.abs(p.rivalSlip) < 0.105);
+          assert.equal(p.rivalBoost, difficulty === "hard" ? 0.8 : 0.4);
+          boosted.add(start);
+        }
         frames++;
       }
+      if (s > first || difficulty !== "easy") assert.ok(boosted.size > 0);
       assert.equal(p.s, s);
       assert.ok(p.op >= first, `${id} ${difficulty} rival failed to reach CP1`);
       return frames / 120;
@@ -183,6 +195,57 @@ for (const battle of [false, true]) {
   assert.equal(straight.boost, 0);
 }
 console.log("Power bands, clean corner exits, camera response and blur thresholds OK");
+
+// Run through a real left-hander from entry to boost. Compare the drive
+// against an identical car without the bonus on every powered step.
+for (const difficulty of difficulties) {
+  const makeRival = () => ({ ...initial(false, { difficulty }), op: 700, ov: 22 });
+  const p = makeRival();
+  let slid = false;
+  for (let i = 0; i < 1200 && p.op < 830 && !p.rivalBoost; i++) {
+    drive(p, 1, parked, true);
+    slid ||= p.rivalSlip < -0.18;
+  }
+  const duration = difficulty === "hard" ? 0.8 : 0.4;
+  assert.ok(slid && p.rivalExit.closed);
+  assert.equal(p.rivalBoost, duration);
+  assert.equal(p.boost, 0);
+  const active = structuredClone(p);
+  for (let i = 0; i < 120 * duration; i++) {
+    const plain = structuredClone(p), speed = p.ov;
+    plain.rivalBoost = 0;
+    drive(plain, 1, parked, true);
+    drive(p, 1, parked, true);
+    assert.ok(plain.ov > speed);
+    assert.ok(Math.abs((p.ov - speed) / (plain.ov - speed) - 1.15) < 1e-9);
+  }
+  assert.equal(p.rivalBoost, 0);
+  for (const interruption of [
+    { ov: 60 }, // brake for the next bend
+    { ow: 4.45, rivalPush: 6 },
+    { s: active.op - 4.3, w: active.ow, v: active.ov },
+  ]) {
+    const car = Object.assign(structuredClone(active), interruption);
+    drive(car, 1, parked, true);
+    assert.ok(car.rivalBraking || car.contact || car.impacts.some(e => e.type === "rivalRail"));
+    assert.equal(car.rivalBoost, 0);
+    assert.equal(drive(car, 60, parked, true).rivalBoost, 0);
+  }
+  // Even a contact well before the exit must invalidate the whole bend.
+  for (const interruption of [{ ow: 4.45, rivalPush: 6 }, { s: 735.7, w: 1.9, v: 22 }]) {
+    const car = Object.assign(makeRival(), { op: 740 }, interruption);
+    drive(car, 1, parked, true);
+    assert.ok(car.rivalExit.closed);
+    car.s = 0;
+    for (let i = 0; i < 1200 && car.op < 845; i++)
+      assert.equal(drive(car, 1, parked, true).rivalBoost, 0);
+    assert.ok(car.op >= 845);
+  }
+  const solo = drive(makeRival(), 120, parked);
+  assert.equal(solo.rivalExit, null);
+  assert.equal(solo.rivalBoost, 0);
+}
+console.log("Rival exit boosts, drive force, duration and cancellation OK");
 for (const uphill of [false, true]) {
   const penalty = [];
   for (const ae86 of [false, true]) {
@@ -550,10 +613,40 @@ for (const side of [-1, 1]) {
   assert.equal(approach("hard", w, { v: 21 }).ow, openLine);
   assert.equal(approach("hard", w, { op: 40 }).ow, 0); // hold lane alongside
 }
-// Against a centred challenger, cover the inside of the first right and left.
-for (const [start, , angle] of haruna.turns.slice(0, 2)) {
-  const p = approach("hard", 0, { s: start - 37, op: start - 24 });
-  assert.ok(p.ow * angle > 0);
+// A centred challenger cannot fit between the defender and the inside rail.
+for (const { id: track } of [haruna, iroha]) for (const course of courses) {
+  const route = { ...course, track };
+  let station = 0;
+  for (let i = 0; i < 2; i++) {
+    const [start, span, angle] = nextTurn(station, route);
+    const p = approach("hard", 0, { ...route, s: start - 37, op: start - 24 });
+    drive(p, 48, { gas: 1 }, true);
+    assert.ok(!p.contact && p.op - p.s > 6);
+    assert.ok(4.52 - p.ow * Math.sign(angle) < 2.05);
+    station = start + span;
+  }
+}
+assert.ok(approach("hard", 2, { op: 64 }).block);
+assert.ok(!approach("normal", 2, { op: 64 }).block);
+assert.ok(approach("hard", 0, { s: 108, op: 121, v: 24 }).block);
+assert.ok(approach("hard", -2.3, { s: 108, op: 121 }).ow < 0);
+
+// Attack early when the inside is free, but stay outside if cutting across
+// both lanes would leave the rival directly behind the player at 6 m.
+for (const [op, w, ow, inside] of [
+  [110, 0, -3.15, 1], [300, -0.8, 1.35, -1], [110, -1.1, -3.15, 1],
+]) {
+  const attack = gap => ({
+    ...initial(false, { difficulty: "hard" }),
+    s: op + gap, op, w, ow, v: 20, ov: 30, gear: 3,
+  });
+  assert.equal(drive(attack(35), 1, { gas: 1 }, true).attackSide, inside);
+  const p = attack(12);
+  for (let i = 0; i < 180; i++) {
+    drive(p, 1, { gas: 1 }, true);
+    assert.equal(p.contact, false);
+  }
+  assert.ok(p.op > p.s && p.ow * inside < 0);
 }
 
 // Run the final straight twice. Use only steering to get around the same block.
@@ -653,7 +746,7 @@ import { bindSteering, guardGameGestures, throttle } from "./steering.js";
     pad.onpointerdown(touch(85));
     pad.onpointermove(touch(82));
     assert.equal(drag.axis, 0);
-    pad.onpointermove(touch(119));
+    pad.onpointermove(touch(115));
     assert.equal(drag.axis, 0.5);
     pad.onpointerdown(touch(150, 3));
     pad.onpointermove(touch(110, 3));
@@ -670,7 +763,50 @@ import { bindSteering, guardGameGestures, throttle } from "./steering.js";
     assert.equal(wheel.style.transform, "");
     assert.equal(captured, null);
   }
+
+  let lock;
+  const adjustable = bindSteering(pad, () => lock);
+  for (const [width, diameter, wheelTravel] of [[136, 68, 30], [224, 52, 82]]) {
+    rail.clientWidth = width;
+    wheel.clientWidth = diameter;
+    for (const full of [84, 56, 44]) {
+      lock = full;
+      pad.onpointerdown(touch(100));
+      lock = 92; // Changes only take effect on the next press.
+      for (const dir of [-1, 1]) {
+        pad.onpointermove(touch(100 + dir * 4));
+        assert.equal(adjustable.axis, 0);
+        pad.onpointermove(touch(100 + dir * (4 + (full - 4) / 2)));
+        assert.equal(adjustable.axis, dir / 2);
+        pad.onpointermove(touch(100 + dir * full));
+        assert.equal(adjustable.axis, dir);
+        assert.equal(
+          wheel.style.transform,
+          `translateX(${dir * wheelTravel}px) rotate(${dir * 100}deg)`,
+        );
+      }
+      pad.onpointerup(touch(100));
+      assert.equal(adjustable.axis, 0);
+    }
+  }
+  // Starting near the left edge shortens only the left-hand stroke.
+  lock = 56;
+  pad.onpointerdown(touch(28));
+  pad.onpointermove(touch(14));
+  assert.equal(adjustable.axis, -0.5);
+  pad.onpointermove(touch(4));
+  assert.equal(adjustable.axis, -1);
+  pad.onpointermove(touch(58));
+  assert.equal(adjustable.axis, 0.5);
+  adjustable.reset();
+  pad.onpointerdown(touch(8));
+  pad.onpointermove(touch(4));
+  assert.equal(adjustable.axis, 0);
+  pad.onpointermove(touch(0));
+  assert.ok(adjustable.axis < 0 && adjustable.axis > -0.5);
+  adjustable.reset();
 }
+console.log("Touch steering size, sensitivity, edge travel and pointer isolation OK");
 
 import { flash, launchZoom, speedEffect } from "./arcade.js";
 {

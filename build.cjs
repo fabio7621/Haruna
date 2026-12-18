@@ -10,7 +10,8 @@ const fs = require("fs"),
     minify: true,
     target: "es2020",
   }).outputFiles[0].text;
-  let css = read("style.css") + read("arcade.css") + read("cabinet.css"),
+  let css = ["style", "arcade", "cabinet", "players", "card-flip", "keyboard", "steering"]
+      .map(name => read(name + ".css")).join("\n"),
     html = read("index.html"),
     fonts = "",
     license = read("../node_modules/three/LICENSE");
@@ -32,7 +33,7 @@ const fs = require("fs"),
     chars = [
       ...new Set(
         html + fs.readdirSync(".")
-          .filter(f => f.endsWith(".js") && f !== "test.js")
+          .filter(f => f.endsWith(".js") && f !== "test.js" && !f.endsWith(".test.js"))
           .map(read).join(""),
       ),
     ].filter((x) => x.charCodeAt(0) > 0x3000);

@@ -130,7 +130,7 @@ export function createSpray(scene) {
     brake.value.set(+p.braking, +p.rivalBraking);
     for (let i = 0; i < 2; i++) {
       emit(i, player, p.ae86, p.v, p.slip, dt, first, end);
-      emit(i + 2, opponent, false, p.ov, 0, dt, first, end);
+      emit(i + 2, opponent, false, p.ov, p.rivalSlip, dt, first, end);
     }
     batch.visible = now.value - lastEmission < history / rate;
     if (!batch.visible) return;

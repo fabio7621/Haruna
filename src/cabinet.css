@@ -503,13 +503,22 @@
 .duel .personal-records {
   display: none;
 }
-.duel #rival:not(:empty) {
+.duel #rival {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  white-space: nowrap;
   background: linear-gradient(95deg, transparent, #0a121fcb 45%, #07205ae6);
   border-block: 1px solid #93b9ff;
   font:
     1.38em bar,
     "Noto Sans TC";
   padding: 0.1em 0.45em;
+}
+#rivalBoost {
+  margin-right: auto;
+  color: #ff9884;
+  font: 0.74em race, "Noto Sans TC";
 }
 /* One brief reaction below the timing or gap readout. */
 #quip {

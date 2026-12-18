@@ -1,0 +1,289 @@
+/* The trophy and P number share the home cabinet's brushed trim. */
+#playerNumber {
+  color: var(--gold);
+  font: 1.15em race;
+}
+#home nav #leaderboard {
+  width: auto;
+  padding-inline: 0.8em;
+  gap: 0.42em;
+  border-color: #eaca79;
+  border-radius: 0.18em;
+  color: #fff1af;
+  font-style: italic;
+  text-shadow: 1px 2px #050916;
+}
+#leaderboard svg { color: var(--gold); }
+@media (max-width: 720px), (max-aspect-ratio: 1/1) and (max-width: 900px) {
+  #home nav #leaderboard {
+    width: 2.5em;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #leaderboard span:last-child { display: none; }
+}
+@media (orientation: landscape) and (max-width: 800px) {
+  #home #profile { max-width: 32vw; gap: 0.4em; padding-right: 0.42em; }
+  #profile .identity { min-width: 0; }
+  #profile svg { flex: none; }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 510px) {
+  #home nav { gap: 1.25vw; }
+  #home nav button { font-size: 3.52vw; }
+}
+
+/* Driver selector and local score sheet */
+dialog.editor, dialog.rankings {
+  padding: 0;
+  width: min(94vw, 920px);
+  font-size: clamp(14px, min(1.92vw, 2.3vh), 18px);
+  border: 2px solid #97bde8;
+  background:
+    repeating-linear-gradient(118deg, transparent 0 6px, #97bce306 6px 8px),
+    linear-gradient(123deg, #1a3766, #07132b 65%, #132747);
+  box-shadow: 0 0 0 3px #02061b, 0 0.5em 2em #020510c9;
+}
+:is(.editor, .rankings) h2 {
+  font-size: 1.45em;
+  padding: 0.41em 1em;
+  margin: 0;
+  background:
+    repeating-linear-gradient(115deg, #11264333 0 5px, transparent 5px 9px),
+    linear-gradient(110deg, #c0182b 0 6.15em, #ffbd41 6.15em 6.35em, #254276 6.35em, #0c162e 85%);
+  border-bottom: 2px solid #9bb9d8;
+}
+:is(.editor, .rankings) h2 small {
+  margin-left: 2.6em;
+  font: 0.9em race;
+  color: #fbfcff;
+}
+.rankings h2 small { margin-left: 3.8em; }
+:is(.editor, .rankings) .close {
+  top: 0.52em;
+  right: 1.1em;
+  font-size: 0.92em;
+}
+:is(.editor, .rankings) button:focus-visible { outline-offset: 2px; }
+dialog.editor[open] {
+  display: grid;
+  padding: 0;
+  grid-template-columns: 1.23fr 1fr;
+  gap: 0 4%;
+}
+#roster, .board-pages {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 0.55em;
+  padding: 1.1em 4%;
+  background: #030b1e80;
+  border-bottom: 1px solid #59779d;
+}
+#roster button, .board-pages button {
+  flex: 1;
+  min-width: 0;
+  gap: 0.6em;
+  min-height: 2.9em;
+  padding: 0.3em 0.55em;
+  font-size: 0.95em;
+  border: 1px solid #6488b3;
+  background: linear-gradient(#253f66, #0f2241);
+  box-shadow: inset 0 1px #ccdeff45, 0 2px #020716;
+  color: #cedeef;
+}
+#roster i { font: 1.1em race; color: #9fc6fa; }
+#roster span, .board-driver b, #boardRows b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#roster .add-player { color: #ffeb86; border-style: dashed; }
+#roster .add-player i { font: inherit; color: inherit; }
+#roster button[aria-pressed="true"], .board-pages button[aria-pressed="true"] {
+  color: #151e36;
+  background: linear-gradient(#fff4a5, #ffda37 52%, #ffb71d);
+  border: 1px solid #fff6b7;
+  box-shadow: inset 0 -2px #bd5e10, 0 2px #040718;
+}
+#roster [aria-pressed="true"] i { color: #92200c; }
+#roster button:hover, .board-pages button:hover { border-color: #ffe28f; }
+.editor h2 { grid-column: 1/-1; }
+.driver-sample, #editDriver {
+  min-width: 0;
+  margin-block: 1.9em;
+  align-self: center;
+}
+.driver-sample { margin-left: 7.4%; }
+#editDriver { margin-right: 9.4%; }
+#editDriver input { font-size: 1.2em; }
+#editDriver .action { margin-bottom: 0.12em; }
+.editor #sampleLine { margin-bottom: 0; }
+
+/* Each course has its own time sheet, with the actual route beside the ranks. */
+.board-pages { padding-block: 0.75em; }
+.board-pages button { min-height: 2.5em; }
+#board {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  gap: 3%;
+  padding: 1.2em 4% 1.4em;
+}
+.board-route {
+  min-width: 0;
+  text-align: center;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  background:
+    linear-gradient(#9fc4ff0d 1px, transparent 1px) 50% / 1em 1em,
+    linear-gradient(90deg,#9fc4ff0d 1px, transparent 1px) 50% / 1em 1em,
+    linear-gradient(165deg,#17365e,#06102b 76%);
+  border-block: 1px solid #6489bd;
+}
+.board-switch, .board-driver {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.board-switch {
+  justify-content: space-between;
+  padding: 0.5em 0.35em;
+  background: #041125ad;
+}
+.board-switch button {
+  width: 1.4em;
+  height: 1.56em;
+  font: 1.8em/1 bar;
+  color: var(--gold);
+}
+.board-switch button:disabled { opacity: 0.25; cursor: default; }
+.board-switch small {
+  display: block;
+  font: 0.79em bar, "Noto Sans TC", sans-serif;
+  color: #a5c6f3;
+}
+#boardMap { width: min(90%, 28dvh); margin: 0.2em auto; }
+#boardConditions {
+  white-space: pre-line;
+  font: 0.92em/1.7 bar, "Noto Sans TC", sans-serif;
+  color: #ffefa7;
+  padding: 0.44em;
+  background: #041125ad;
+  border-top: 1px solid #6f90bf66;
+}
+.board-sheet { display: flex; flex-direction: column; min-width: 0; }
+.board-head, #boardRows li {
+  display: grid;
+  grid-template-columns: 2.3em 2.8em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65em;
+  padding: 0.38em 0.75em 0.38em 0.25em;
+}
+.board-head {
+  color: #c7deff;
+  background: linear-gradient(100deg, #2a568e, #173765);
+  border-block: 1px solid #7097c4;
+}
+.board-head span { font-size: 0.84em; }
+.board-head span:nth-child(2) { grid-column: 2/4; }
+#boardRows {
+  padding: 0;
+  margin: 0;
+  flex: 1;
+  list-style: none;
+  background: repeating-linear-gradient(transparent 0 calc(3.65em - 1px), #88b4e624 calc(3.65em - 1px) 3.65em);
+}
+#boardRows li {
+  height: 3.65em;
+  border-bottom: 1px solid #6483a886;
+  background: linear-gradient(95deg, #182e51, #080f2180);
+}
+#boardRows [aria-current] {
+  background: linear-gradient(100deg, #154b97, #102c58);
+  box-shadow: inset 0.22em 0 #6eebff;
+}
+#boardRows [aria-current] small { color: #89f4ff; }
+#boardRows i, .board-head span:first-child { text-align: center; }
+#boardRows i { font: 1.45em race; color: #a9bede; }
+#boardRows b, #timeList b { display: block; }
+#boardRows small, #timeList small {
+  display: block;
+  color: #adc7e9;
+  font: 0.8em bar, "Noto Sans TC", sans-serif;
+}
+#boardRows strong, #timeList strong {
+  font: italic 1.72em/1 bar;
+  letter-spacing: 0.035em;
+  text-shadow: 1px 2px #020816;
+}
+#boardRows [data-rank="1"] :is(i, strong) { color: var(--gold); }
+#boardRows [data-rank="2"] i { color: #eaf3ff; }
+#boardRows [data-rank="3"] i { color: #ffa26a; }
+#boardRows [data-rank=""] strong {
+  color: #a9c2e6;
+  font: 0.86em "Noto Sans TC", sans-serif;
+}
+#boardHint, #timeList p {
+  margin: 0.8em 0 0;
+  font-size: 0.85em;
+  color: #bcd1ed;
+}
+#personalTimes { padding: 1.15em 4%; }
+.board-driver { padding-bottom: 0.85em; border-bottom: 1px solid #779ad0; }
+.board-driver .portrait { width: 2.6em; }
+.board-driver span:last-child { color: #ffeb85; margin-left: auto; }
+#timeList button {
+  touch-action: var(--panel-touch);
+  width: 100%;
+  text-align: left;
+  gap: 0.6em;
+  padding: 0.72em 0.6em;
+  border-bottom: 1px solid #5c7aaa;
+  background: #060e235c;
+}
+#timeList button:hover, #timeList button:focus-visible { background: #194d8e; }
+#timeList strong { margin-left: auto; }
+#timeList i { font: 1.8em bar; color: var(--gold); }
+
+@media (max-width: 680px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  dialog.editor[open] { display: block; width: min(94vw, 560px); }
+  .driver-sample, #editDriver { margin: 1.25em 5%; }
+  #editDriver .choices { margin-bottom: 1em; }
+  .editor #cardPreview { margin-bottom: 0.65em; }
+  #board { display: block; }
+  .board-route { display: block; margin-bottom: 1em; }
+  #boardMap { display: none; }
+  #boardConditions { padding: 0.3em; white-space: normal; font-size: 0.85em; }
+  #boardTrack { font-size: 1.15em; }
+  #boardRows small { font-size: 0.75em; }
+  #boardRows strong, #timeList strong { font-size: 1.4em; }
+  #boardRows li, .board-head {
+    grid-template-columns: 1.75em 2.18em minmax(0, 1fr) auto;
+    gap: 0.42em;
+  }
+}
+@media (max-width: 720px) {
+  #roster button { flex-direction: column; gap: 0; font-size: 0.86em; padding: 0.25em; }
+  #roster span { max-width: 100%; }
+}
+@media (max-width: 420px) {
+  .editor h2 small { font-size: 0.7em; margin-left: 2em; }
+  .rankings h2 small { font-size: 0.79em; }
+  #roster .add-player { min-width: 4.8em; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  dialog.editor, dialog.rankings { font-size: clamp(11px, min(2vw, 3.4dvh), 16px); }
+  dialog.editor { width: min(94vw, 190dvh); }
+  :is(.editor, .rankings) h2 { padding-block: 0.25em; }
+  :is(.editor, .rankings) .close { top: 0.24em; }
+  .driver-sample, #editDriver { margin-block: 0.94em; }
+  #roster, .board-pages { padding-block: 0.62em; }
+  #roster button { min-height: 2.65em; }
+  #board { padding-block: 0.54em; }
+  #boardMap { width: min(85%, 29dvh); }
+  .board-head { padding-block: 0.14em; }
+  #boardRows li { height: 3em; padding-block: 0.18em; }
+  #boardRows .portrait { width: 2.45em; }
+  #boardHint { margin-top: 0.35em; }
+  .editor #emotes button { font-size: 1em; min-height: 2.45em; }
+  .editor #sampleLine { font-size: 1em; }
+}

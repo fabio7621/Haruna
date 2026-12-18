@@ -18,13 +18,16 @@
 <canvas id="game"></canvas>
 <img id="driverSheet" hidden src="@drivers@" alt="">
 <section id="home" inert>
-<header><button id="profile" title="編輯玩家字卡（P）" aria-label="編輯玩家字卡">
+<header><button id="profile" title="切換或編輯玩家（P）" aria-label="切換或編輯玩家" aria-haspopup="dialog">
   <span class="portrait"></span>
-  <span class="identity"><span>DRIVER <b data-name></b> <small>Lv. <i data-level></i></small></span>
+  <span class="identity"><span><i id="playerNumber"></i> <b data-name></b> <small>Lv. <i data-level></i></small></span>
     <span class="personal">個人最佳 <strong data-best></strong></span></span>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20l-5 1z M13 7l4 4"/></svg>
 </button><div class="logo"><svg viewBox="0 0 70 38"><path fill="currentColor" d="M0 35 35 3l9 12L56 5l14 30H57L52 19 33 35H20L37 20l-4-5L11 35Z"/></svg>TOUGE<i>RUSH</i></div>
-<nav><button id="sound" aria-label="音效" title="音效"></button><button id="settings" data-i="gear" aria-label="遊戲設定" title="遊戲設定"></button><button id="fullscreen" data-i="full" aria-label="全螢幕" title="全螢幕"></button></nav></header>
+<nav>
+  <button id="leaderboard" aria-label="排行榜" aria-haspopup="dialog"><span data-i="trophy"></span><span>排行榜</span></button>
+  <button id="sound" aria-label="音效" title="音效"></button><button id="settings" data-i="gear" aria-label="遊戲設定" title="遊戲設定"></button><button id="fullscreen" data-i="full" aria-label="全螢幕" title="全螢幕"></button>
+</nav></header>
 <main>
 <div id="trackPicker" role="group" aria-label="賽道選擇">
   <svg class="course-defs" width="0" height="0" aria-hidden="true">
@@ -162,6 +165,32 @@
     <button id="applyCourse" class="action">確定<span data-i="double"></span></button>
   </div>
 </template>
+<template id="rankingView">
+  <div class="board-pages" role="group" aria-label="查看紀錄">
+    <button id="standings">車手排名</button>
+    <button id="myTimes">我的紀錄</button>
+  </div>
+  <div id="board">
+    <div class="board-route">
+      <div class="board-switch">
+        <button id="prevBoard" aria-label="上一組成績">‹</button>
+        <div><b id="boardTrack"></b><small id="boardNumber"></small></div>
+        <button id="nextBoard" aria-label="下一組成績">›</button>
+      </div>
+      <canvas id="boardMap" width="540" height="540" aria-hidden="true"></canvas>
+      <div id="boardConditions"></div>
+    </div>
+    <div class="board-sheet">
+      <div class="board-head"><span>名次</span><span>車手</span><span>最佳時間</span></div>
+      <ol id="boardRows" aria-live="polite"></ol>
+      <p id="boardHint"></p>
+    </div>
+  </div>
+  <div id="personalTimes" hidden>
+    <div class="board-driver"><span class="portrait"></span><b></b><span></span></div>
+    <div id="timeList"></div>
+  </div>
+</template>
 <template id="driverCard">
   <div class="driver-card">
     <div class="portrait"></div>
@@ -196,7 +225,10 @@
   <div class="strip">DIFFERENTIAL</div>
   <div class="stat">過點時差<b id="delta"></b></div>
   </div>
-  <div id="rival"></div>
+  <div id="rival">
+    <span id="rivalBoost" hidden>對手 BOOST</span>
+    <span id="rivalGap"></span>
+  </div>
   <div id="quip" role="status" hidden>
     <span class="portrait" aria-hidden="true"></span><span id="quipLine"></span>
   </div>
@@ -252,7 +284,12 @@
 <div class="touch">
   <div id="steering" role="group" aria-label="左右拖曳轉向，放開回正">
     <div class="steering-rail" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path d="M5 20Q24 14 43 20M5 23Q20 24 22 44M43 23Q28 24 26 44"/><circle cx="24" cy="23" r="3"/><path stroke="#ffca48" stroke-width="4" d="M21 4h6"/></svg>
+      <svg viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="20" stroke-width="3"/>
+        <path fill="currentColor" stroke="none" d="M4 18Q24 13 44 18L43 23Q28 22 27 44H21Q20 22 5 23Z"/>
+        <circle cx="24" cy="22" r="4.5" fill="#10213b" stroke-width="1.5"/>
+        <path stroke="#ffca48" stroke-width="4" d="M21 4h6"/>
+      </svg>
     </div>
   </div>
   <div><button data-key="Space">手煞</button><button data-key="ArrowDown">煞車</button><button data-key="ArrowUp">油門</button></div>
@@ -263,5 +300,19 @@
 </div>
 <div id="tips">↑ 油門　↓ 煞車　← → 轉向　SPACE 手煞車　C 視角　ESC 暫停</div>
 </section>
+<template id="steeringView">
+  <div class="wheel-test">
+    <div class="wheel-status"><b id="wheelDriver"></b><span id="wheelValue">0%</span></div>
+    <div id="wheelDemo" role="group" aria-label="左右拖曳試轉"></div>
+    <p>左右拖曳試轉，放開回正</p>
+  </div>
+  <div class="wheel-options">
+    <b>方向盤大小</b>
+    <div id="wheelSizes" role="group" aria-label="方向盤大小"></div>
+    <b>轉向靈敏度</b>
+    <div id="wheelResponse" role="group" aria-label="轉向靈敏度"></div>
+    <p>靈敏度越高，打滿方向需要滑的距離越短。</p>
+  </div>
+</template>
 <dialog id="panel"></dialog>
 <script id="track" type="application/octet-stream">@track@</script><script id="pre10" type="application/octet-stream">@model@</script><script>/*JS*/</script></body></html>

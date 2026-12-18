@@ -1,0 +1,123 @@
+dialog.keyboard[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(750px, 95vw);
+  padding: clamp(12px, 3vh, 24px) clamp(16px, 4vw, 32px);
+}
+.keyboard h2 {
+  margin-bottom: 8px;
+}
+.keyboard .close {
+  top: clamp(12px, 3vh, 24px);
+}
+.key-guide {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  color: #c3e2ff;
+  font-size: 14px;
+  padding-block: 8px;
+}
+#keyDriver {
+  color: var(--gold);
+  font-style: italic;
+  flex: none;
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.key-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding: 4px 4px 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+}
+.key-columns p {
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+.key-group + .key-group {
+  margin-top: 10px;
+}
+.key-head,
+.key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, 25%);
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+}
+.key-head {
+  color: #a5d1ff;
+  text-align: center;
+  font-size: 13px;
+  border-block: 1px solid #658abe;
+  background: linear-gradient(95deg, #1e4380, #12234966);
+}
+.key-head strong {
+  font-style: italic;
+  color: var(--fg);
+  text-align: left;
+  letter-spacing: 0.06em;
+}
+.key-row {
+  border-bottom: 1px solid #a3bcde30;
+  font-size: 14px;
+}
+.key-row button {
+  height: clamp(31px, 4.5vh, 40px);
+  color: #fff1b3;
+  border: 1px solid #819ece;
+  border-bottom: 3px solid #4d6994;
+  background: #192944;
+  font: 17px/1 bar, "Noto Sans TC", sans-serif;
+  touch-action: var(--panel-touch);
+}
+.key-row button.vacant {
+  color: #9eb5d8;
+  background: #070f247d;
+  border: 1px dashed #55719e;
+}
+.key-row button:is(:hover, :focus-visible) {
+  background: #244778;
+  outline-offset: 1px;
+}
+.key-row button[aria-pressed="true"] {
+  background: var(--gold);
+  color: #0c1a36;
+  border: 1px solid #fff8b5;
+  outline: none;
+}
+.key-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 12px 6px 0;
+  border-top: 1px solid #7695c9;
+}
+.key-actions :is(.action, .option) {
+  height: clamp(36px, 6vh, 48px);
+  font-size: 16px;
+  margin: 0;
+  padding: 0 6px;
+}
+@media (max-width: 670px) {
+  .key-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .key-guide, .key-row { font-size: 13px; }
+  .key-row button { height: 38px; }
+  .keyboard h2 { font-size: 21px; }
+  .keyboard h2 small { font-size: 14px; }
+  .keyboard .close { right: 14px; }
+}
+@media (max-height: 500px) {
+  .keyboard h2 { font-size: 21px; margin-bottom: 2px; }
+  .key-guide { font-size: 13px; padding: 4px 0 6px; }
+  .key-actions { padding-top: 8px; }
+}

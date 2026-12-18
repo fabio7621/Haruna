@@ -926,7 +926,8 @@ footer {
 #delta.ahead {
   color: #68f9cc;
 }
-#rival:not(:empty) {
+#rival {
+  display: none;
   text-align: right;
   color: var(--gold);
   padding: 0.22em 0.5em;
@@ -1485,14 +1486,16 @@ footer {
   }
 }
 @media (pointer: coarse), (max-width: 800px) {
-  #radar,
   #dash {
-    bottom: calc(6% + clamp(54px, 13vh, 92px));
+    right: max(3.5%, env(safe-area-inset-right, 0px) + 8px);
+    bottom: var(--shift-bottom);
   }
   #hud:has(.manual, #autoGas:not([hidden])) #dash {
-    bottom: calc(7% + clamp(54px, 13vh, 92px) + 44px);
+    bottom: calc(var(--shift-bottom) + 44px + 1vh);
   }
   #radar {
+    left: max(2.4%, env(safe-area-inset-left, 0px) + 8px);
+    bottom: calc(var(--touch-bottom) + var(--control-height) + var(--touch-gap));
     width: min(18vw, 27vh);
   }
 }
