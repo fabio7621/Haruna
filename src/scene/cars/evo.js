@@ -175,9 +175,8 @@ function lampCovers() {
 function paintCar(model, rival, sky, weather, brake) {
   const color = rival ? 0x2155c8 : 0xe9efff, gloss = rival ? 0.41 : 0.39;
   const paint = enamel(color, sky, gloss, "paint", weather);
-  // The hood has its own hinge origin, outside the body shadow coordinates.
-  const hood = enamel(color, sky, gloss, "hood", weather);
-  const glass = enamel(0x081222, sky, 0.58, "glass", weather);
+  // The deck shadow belongs on the body, not on the wing or hinged hood.
+  const panel = enamel(color, sky, gloss, "panel", weather);
   const rubber = phong(0x141623, 0x151a21, 14);
   const dark = phong(0x0a0e18, 0x121423);
   const amber = phong(0xed7815, 0xffba5e, 66);
@@ -193,11 +192,6 @@ function paintCar(model, rival, sky, weather, brake) {
     "Ruby • stop lamp": tailLights(brake),
     "Reflector • bright chrome": enamel(0xb8c4d5, sky, 0.64),
     "Turn signal • amber": amber,
-    "Smoked • side": glass,
-    "Privacy • rear": glass,
-    "Laminated • front": glass,
-    "Bronze • weather shields": phong(0x1c2331),
-    "Demister • copper": phong(0x322d39),
     "Ralliart vermilion": phong(0xe41522, 0xff8a72),
     "Smoke transfer • L": transfer,
     "Smoke transfer • R": transfer,
@@ -210,12 +204,20 @@ function paintCar(model, rival, sky, weather, brake) {
   };
   model.traverse((o) => {
     if (!o.isMesh) return;
-    const name = o.material.name.replace(/\s+/g, " ");
+    const source = o.material;
+    const name = source.name.replace(/\s+/g, " ");
     if (name.startsWith("A69")) {
-      o.material = o.parent.name === "Hood" ? hood : paint;
+      o.material = ["Hood", "Rear_Wing"].includes(o.parent.name) ? panel : paint;
+    } else if (o.parent.name === "Glazing") {
+      // Retain the different tints and transmission of each pane under the night reflections.
+      const glass = enamel(source.color, sky, 0.58, "glass", weather);
+      glass.transparent = glass.forceSinglePass = true;
+      glass.depthWrite = false;
+      glass.opacity = source.opacity;
+      o.material = glass;
     } else {
-      finishes[name] ??= phong(o.material.color);
-      o.material = finishes[name];
+      // Keep the original PBR finishes, including the upholstery maps and instrument lighting.
+      o.material = finishes[name] ?? source;
     }
   });
 }
@@ -285,7 +287,19 @@ function lightRig(root, body, halo) {
     body.add(lamp);
     return lamp;
   }
-  const center = bloom(0, 1.032, 2.095, 0.73, 0.13, 0xff150b);
+  // Keep the narrow stop bar parallel to the wing so it stays lit from the side.
+  const center = part(
+    body,
+    new T.PlaneGeometry(0.66, 0.12),
+    new T.MeshBasicMaterial({
+      map: halo,
+      color: 0xff150b,
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }),
+    0, 1.032, 2.06,
+  );
   for (let d of [-1, 1]) {
     bloom(d * 0.51, 0.546, -2.13, 0.97, 0.46, 0xb1d9ff, 0.67);
     bloom(d * 0.49, 0.307, -2.2, 0.56, 0.44, 0xffe7ad, 0.48);

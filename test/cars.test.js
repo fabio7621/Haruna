@@ -8,15 +8,19 @@ import { hubs, rollWheels } from "../src/scene/cars/evo.js";
 
 async function readModel(file) {
   const raw = readFileSync(new URL("../src/assets/models/" + file, import.meta.url));
-  const { scene } = await new GLTFLoader().parseAsync(
+  // Keep the real mesh and material bindings without a browser image decoder.
+  const loader = new GLTFLoader().register(() => ({
+    name: "node-test-texture",
+    loadTexture: async () => new T.Texture(),
+  }));
+  return loader.parseAsync(
     raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
     "",
   );
-  return scene;
 }
 
 // Check the real wheel transforms at rest, halfway through a roll and at full steering lock.
-const model = await readModel("pre10_web.glb");
+const { scene: model } = await readModel("pre10_web.glb");
 const root = new T.Group();
 model.rotation.y = Math.PI / 2;
 root.add(model);
@@ -40,10 +44,18 @@ for (const { steer, roll, front } of wheels) {
 }
 console.log("Wheel alignment OK");
 
+// The full v2 export includes the high stop lamp, engine and textured cabin.
+const { scene, animations } = await readModel("Evolution-IV.glb");
+const evo = scene.clone();
+const wing = evo.getObjectByName("Rear_Wing");
+assert.ok(wing.children.some((part) => part.material.name.includes("stop lamp")));
+assert.ok(evo.getObjectByName("4G63").getObjectByProperty("isMesh", true));
+assert.ok(evo.getObjectByName("Interior").children.some((part) => part.material.map));
+assert.ok(animations.some((clip) => clip.name === "Hood_Open" && clip.tracks.length));
+
 // The EVO's steering pivot and rolling axle are separate. With the handbrake
 // applied only the rear axle should lock; steering must not lift the tire.
 const evoRoot = new T.Group();
-const evo = (await readModel("Evolution-IV.glb")).clone();
 evo.rotation.y = Math.PI;
 evoRoot.add(evo);
 const axles = ["FL", "FR", "RL", "RR"].map((id) => {

@@ -89,7 +89,7 @@
 
 主畫面點「選擇車輛」或按 V，在 Toyota Sprinter Trueno AE86 和 Mitsubishi Lancer Evolution IV 之間切換。首次開啟預選 AE86，後續記住上次使用的車輛。兩車的最佳成績分開保存。AE86 加速較溫和，軸距較短，甩尾時車尾更容易滑出。動力和操控為遊戲調校值。
 
-EVO IV 採用使用者提供的 CN9A 模型。遊戲版 src/assets/models/Evolution-IV.glb 保留車身、燈具、貼字、單層尾翼和四輪，省去座艙、引擎與展示動畫。src/scene/cars/evo.js 為玩家套用珍珠白車漆，對手則採用藍色車漆。兩車共用車模，各自控制轉向、輪速和燈光。
+EVO IV 採用使用者提供的完整 Evolution-IV-v2.glb，存放於 src/assets/models/Evolution-IV.glb。原檔的獨立尾翼、4G63 引擎、座艙、座椅織紋與開蓋動畫均保留。比賽時引擎蓋保持關閉，透過深淺不同的車窗可看見座艙。src/scene/cars/evo.js 為玩家套用珍珠白車漆，對手則採用藍色車漆。兩車共用車模，各自控制轉向、輪速和燈光。
 
 古銅色六輻輪圈隨車速轉動，前輪跟隨轉向，拉手煞車時後輪鎖定。煞車時尾燈、尾翼底座的第三煞車燈與地面紅光一起變亮。雨夜能看到車身和玻璃上的水珠。[查看 EVO IV 遊戲渲染圖與選車插畫](promo/Evolution-IV.md)
 

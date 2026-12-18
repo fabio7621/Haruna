@@ -2,13 +2,23 @@
 
 ## 遊戲渲染圖
 
-三張圖都使用遊戲的 Three.js 場景、車模與材質，拍攝時另選鏡位並隱藏儀表。
+以下使用遊戲的 Three.js 場景、完整 v2 車模與遊戲材質，另選鏡位並隱藏遊戲介面。
 
 ![伊呂波坂雨夜的白色 EVO IV，車頭有冷白雙燈和暖色圓霧燈](Evolution-IV-Front.webp)
 
 ![榛名山煞車時的尾燈、第三煞車燈與濕地反光](Evolution-IV-Rear.webp)
 
 ![白色 63-01 與藍色 84-02 在榛名山並排](Evolution-IV-Duel.webp)
+
+## v2 模型細節
+
+![新尾翼的中央支架與第三煞車燈](Evolution-IV-Wing.webp)
+
+![右駕座艙、白底儀表與紅色織紋](Evolution-IV-Cabin.webp)
+
+引擎室特寫使用原檔的 `Hood_Open` 動畫打開引擎蓋。比賽時引擎蓋維持關閉。
+
+![4G63 引擎室與紅色汽門室蓋](Evolution-IV-Engine.webp)
 
 ## 選車插畫
 

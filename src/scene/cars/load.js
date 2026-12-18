@@ -21,6 +21,7 @@ function embeddedModel(id, car) {
   async function parse() {
     const bytes = decode(document.getElementById(id).textContent.trim());
     const gltf = await new GLTFLoader().parseAsync(bytes.buffer, "");
+    gltf.scene.animations = gltf.animations;
     return gltf.scene;
   }
   return () => asset ??= parse().catch(cause => {
