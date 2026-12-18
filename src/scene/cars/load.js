@@ -30,7 +30,7 @@ function embeddedModel(id, car) {
   });
 }
 
-const trueno = embeddedModel("pre10", "AE86");
+const trueno = embeddedModel("ae86", "AE86");
 const evolution = embeddedModel("evo", "EVO IV");
 
 export async function loadCars(ae86, battle = false) {

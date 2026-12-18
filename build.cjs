@@ -62,7 +62,7 @@ const fs = require("fs"),
   html =
     html
       .replace("@track@", () => b64("assets/audio/redline.mp3"))
-      .replace("@model@", () => b64("assets/models/pre10_web.glb"))
+      .replace("@model@", () => b64("assets/models/AE86_Trueno_v4.glb"))
       .replace("@evo@", () => b64("assets/models/Evolution-IV.glb"))
       .replace("/*CSS*/", () => fonts + css)
       .replace(

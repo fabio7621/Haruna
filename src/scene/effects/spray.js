@@ -82,7 +82,7 @@ export function createSpray(scene) {
   const wheels = Array.from({ length: 4 }, () => new T.Vector3().setScalar(Infinity));
   const current = new T.Vector3(), start = new T.Vector3(), velocity = new T.Vector3();
   let lastEmission = -1;
-  function emit(i, car, ae86, speed, slip, dt, first, end) {
+  function emit(i, car, speed, slip, dt, first, end) {
     const side = i % 2 ? 1 : -1;
     const previous = wheels[i];
     if (!car?.visible) {
@@ -92,7 +92,8 @@ export function createSpray(scene) {
       }
       return;
     }
-    current.set(side * (ae86 ? .73 : .735), .09, ae86 ? 1.42 : 1.56)
+    const { x, y, z } = car.rearRight;
+    current.set(side * x, .09, z + y)
       .applyQuaternion(car.quaternion).add(car.position);
     const slide = Math.min(1, Math.abs(slip) * 3);
     const power = Math.min(1, Math.max(0, speed - 5) / 30 * (1 + .65 * slide));
@@ -129,8 +130,8 @@ export function createSpray(scene) {
     const first = Math.max(next, end - history + 1);
     brake.value.set(+p.braking, +p.rivalBraking);
     for (let i = 0; i < 2; i++) {
-      emit(i, player, p.ae86, p.v, p.slip, dt, first, end);
-      emit(i + 2, opponent, false, p.ov, p.rivalSlip, dt, first, end);
+      emit(i, player, p.v, p.slip, dt, first, end);
+      emit(i + 2, opponent, p.ov, p.rivalSlip, dt, first, end);
     }
     batch.visible = now.value - lastEmission < history / rate;
     if (!batch.visible) return;

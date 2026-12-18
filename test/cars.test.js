@@ -1,10 +1,11 @@
-// Wheel mounting for the AE86 and EVO IV models.
+// Model detail and wheel mounting for the AE86 and EVO IV.
 import assert from "node:assert/strict";
 import * as T from "three";
 import { readFileSync } from "node:fs";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { mountWheels } from "../src/scene/cars/trueno.js";
-import { hubs, rollWheels } from "../src/scene/cars/evo.js";
+import { prepareTrueno } from "../src/scene/cars/trueno.js";
+import { hubs } from "../src/scene/cars/evo.js";
+import { rollWheels } from "../src/scene/cars/wheels.js";
 
 async function readModel(file) {
   const raw = readFileSync(new URL("../src/assets/models/" + file, import.meta.url));
@@ -19,30 +20,89 @@ async function readModel(file) {
   );
 }
 
-// Check the real wheel transforms at rest, halfway through a roll and at full steering lock.
-const { scene: model } = await readModel("pre10_web.glb");
+// Both cars must steer without lifting the tires, and the handbrake must only
+// lock the rear wheels. Measure the actual vertices after each movement.
+function checkRolling(root, wheels, diameter) {
+  assert.equal(wheels.length, 4);
+  const rearRight = wheels.find(({ front, hub }) => !front && hub.position.x > 0);
+  assert.equal(root.rearRight, rearRight.hub.position);
+  for (const steer of [-1, 0, 0.8]) {
+    for (const handbrake of [false, true]) {
+      const before = wheels.map((w) => w.spin.rotation.x);
+      rollWheels(wheels, { s: 50, v: 20, steer, handbrake }, 1 / 60);
+      root.updateMatrixWorld(true);
+      wheels.forEach(({ hub, spin, front }, i) => {
+        assert.equal(Math.abs(hub.rotation.y) > 0, front && steer !== 0);
+        if (front && steer !== 0) assert.ok(hub.rotation.y * steer < 0);
+        assert.equal(spin.rotation.x !== before[i], front || !handbrake);
+        const bounds = new T.Box3().setFromObject(spin, true);
+        assert.ok(
+          Math.abs(bounds.min.y) < 0.003 && Math.abs(bounds.max.y - diameter) < 0.003,
+          "wheel left ground",
+        );
+        assert.ok(bounds.max.x - bounds.min.x < diameter * 2 / 3, "wrong axle");
+      });
+    }
+  }
+  rollWheels(wheels, { s: 0, v: 0, steer: 0, handbrake: false }, 0);
+  assert.ok(wheels.every((w) => w.spin.rotation.x === 0 && w.hub.rotation.y === 0));
+}
+
+function geometryStats(object) {
+  let meshes = 0, vertices = 0, triangles = 0;
+  const byMaterial = new Map();
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    meshes++;
+    vertices += o.geometry.attributes.position.count;
+    const count = (o.geometry.index ?? o.geometry.attributes.position).count / 3;
+    const name = o.material.name;
+    byMaterial.set(name, (byMaterial.get(name) ?? 0) + count);
+    triangles += count;
+  });
+  return { meshes, vertices, triangles, byMaterial };
+}
+
+// Batch the fixed parts of the v4 export without losing any geometry.
+const { scene: model } = await readModel("AE86_Trueno_v4.glb");
+const original = geometryStats(model);
+const panes = model.getObjectByName("Glass_•_heat_traces").children
+  .filter((part) => part.material.transparent)
+  .map((part) => ({ name: part.name, opacity: part.material.opacity }));
 const root = new T.Group();
-model.rotation.y = Math.PI / 2;
 root.add(model);
-const wheels = mountWheels(root, model);
-assert.equal(wheels.length, 4);
-for (const { steer, roll, front } of wheels) {
-  for (let a of [0, 0.62, Math.PI / 2, Math.PI, 4.12]) {
-    roll.rotation.x = a;
-    steer.rotation.y = front ? 0.29 : 0;
-    root.updateMatrixWorld(true);
-    const tire = roll
-      .getObjectByProperty("isMesh", true)
-      .parent.children.find((o) => o.name.startsWith("Tire_Rubber2"));
-    const b = new T.Box3().setFromObject(tire, true);
-    assert.ok(
-      Math.abs(b.min.y) < 0.001 && Math.abs(b.max.y - 0.58) < 0.001,
-      "wheel left ground",
-    );
-    assert.ok(b.max.x - b.min.x < 0.34, "wrong axle");
+const wheels = prepareTrueno(root, model, null, null, { value: 0 });
+root.updateMatrixWorld(true);
+const prepared = geometryStats(root);
+assert.equal(prepared.vertices, original.vertices);
+assert.equal(prepared.triangles, original.triangles);
+assert.deepEqual(prepared.byMaterial, original.byMaterial);
+assert.ok(prepared.meshes < 350, "AE86 static parts should be batched");
+assert.equal(panes.length, 6);
+for (const { name, opacity } of panes) {
+  const { material } = model.getObjectByName(name);
+  assert.ok(material.transparent && !material.depthWrite, name);
+  assert.equal(material.opacity, opacity);
+}
+for (const name of ["06_|_Interior", "08_|_4A-GE"])
+  assert.ok(model.getObjectByName(name).getObjectByProperty("isMesh", true), name);
+const hood = model.getObjectByName("HOOD_•_rotate_Y__0–55°");
+assert.ok(hood.getObjectByProperty("isMesh", true));
+assert.ok(new T.Box3().setFromObject(hood, true).max.z < 0);
+for (const id of ["FL", "FR", "RL", "RR"]) {
+  const { hub, front } = wheels.find(({ spin }) =>
+    spin.children.some((wheel) => wheel.name.includes("_" + id + "_")),
+  );
+  assert.equal(front, id[0] === "F");
+  const center = new T.Vector3(id[1] === "L" ? -0.677 : 0.677, 0.2888, front ? -1.3425 : 1.0575);
+  assert.ok(hub.getWorldPosition(new T.Vector3()).distanceTo(center) < 0.001, id);
+  for (const name of ["Brake_caliper", "Hub_carrier"]) {
+    assert.ok(hub.children.some((child) => child.name.startsWith(id + "__" + name)),
+      id + " " + name + " must steer without spinning");
   }
 }
-console.log("Wheel alignment OK");
+checkRolling(root, wheels, 0.5776);
+console.log("AE86 geometry, glazing, wheel alignment, steering and handbrake OK");
 
 // The full v2 export includes the high stop lamp, engine and textured cabin.
 const { scene, animations } = await readModel("Evolution-IV.glb");
@@ -53,8 +113,7 @@ assert.ok(evo.getObjectByName("4G63").getObjectByProperty("isMesh", true));
 assert.ok(evo.getObjectByName("Interior").children.some((part) => part.material.map));
 assert.ok(animations.some((clip) => clip.name === "Hood_Open" && clip.tracks.length));
 
-// The EVO's steering pivot and rolling axle are separate. With the handbrake
-// applied only the rear axle should lock; steering must not lift the tire.
+// The EVO's steering pivot and rolling axle are separate.
 const evoRoot = new T.Group();
 evo.rotation.y = Math.PI;
 evoRoot.add(evo);
@@ -67,7 +126,6 @@ const axles = ["FL", "FR", "RL", "RR"].map((id) => {
 const evoWheels = hubs(evoRoot, evo);
 evoRoot.updateMatrixWorld(true);
 assert.ok(new T.Box3().setFromObject(evo.getObjectByName("Hood"), true).max.z < 0);
-assert.equal(evoWheels.length, 4);
 for (const { id, tread, caliper } of axles) {
   const { hub, spin, front } = evoWheels.find(({ spin }) => spin.getObjectById(tread.id));
   assert.equal(front, id[0] === "F");
@@ -76,24 +134,5 @@ for (const { id, tread, caliper } of axles) {
   assert.ok(hub.getObjectById(caliper.id) && !spin.getObjectById(caliper.id),
     id + " caliper must steer without spinning");
 }
-for (const steer of [-1, 0, 0.8]) {
-  for (const handbrake of [false, true]) {
-    const before = evoWheels.map((w) => w.spin.rotation.x);
-    rollWheels(evoWheels, { s: 50, v: 20, steer, handbrake }, 1 / 60);
-    evoRoot.updateMatrixWorld(true);
-    evoWheels.forEach(({ hub, spin, front }, i) => {
-      assert.equal(Math.abs(hub.rotation.y) > 0, front && steer !== 0);
-      if (front && steer !== 0) assert.ok(hub.rotation.y * steer < 0);
-      assert.equal(spin.rotation.x !== before[i], front || !handbrake);
-      const bounds = new T.Box3().setFromObject(spin, true);
-      assert.ok(
-        Math.abs(bounds.min.y) < 0.003 &&
-          Math.abs(bounds.max.y - 0.613) < 0.003,
-        "EVO wheel left ground",
-      );
-    });
-  }
-}
-rollWheels(evoWheels, { s: 0, v: 0, steer: 0, handbrake: false }, 0);
-assert.ok(evoWheels.every((w) => w.spin.rotation.x === 0));
+checkRolling(evoRoot, evoWheels, 0.613);
 console.log("EVO wheel alignment, steering, handbrake and reset OK");

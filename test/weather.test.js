@@ -9,10 +9,18 @@ import { haruna, iroha } from "./helpers.js";
 {
   const scene = new T.Scene(), spray = createSpray(scene);
   const player = new T.Group(), rival = new T.Group();
-  const p = { ...initial(false, { rain: true }), v: 30, ov: 26, rivalBraking: true };
+  player.rearRight = new T.Vector3(0.677, 0.2888, 1.0575);
+  rival.rearRight = new T.Vector3(0.735, 0.306, 1.255);
+  const p = { ...initial(true, { rain: true }), v: 30, ov: 26, rivalBraking: true };
   const batch = scene.children[0];
   spray(p, player, rival, 1 / 30, true, false);
   assert.ok(batch.visible);
+  const source = batch.geometry.getAttribute("source");
+  const jets = new Set();
+  for (let i = 0; i < source.count; i++) {
+    if (source.getW(i) > 0) jets.add(source.getX(i).toFixed(3) + "/" + source.getZ(i).toFixed(3));
+  }
+  assert.deepEqual(jets, new Set(["-0.677/1.346", "0.677/1.346", "-0.735/1.561", "0.735/1.561"]));
   const dual = batch.geometry.instanceCount;
   rival.visible = false;
   spray(p, player, rival, 1 / 60, false, false);
@@ -66,5 +74,9 @@ import { haruna, iroha } from "./helpers.js";
   wet.reflect(cam, at(p.s, p), player, rival, p, station, 0);
   assert.equal(wet.uniforms.rivalLamp.value.w, 0);
   assert.equal(wet.uniforms.weatherTime.value, 0);
+  assert.equal(wet.uniforms.tailOffset.value, 0.47);
+  p.ae86 = false;
+  wet.reflect(cam, at(p.s, p), player, rival, p, station, 0);
+  assert.equal(wet.uniforms.tailOffset.value, 0.61);
 }
 console.log("Wet road projection, rival lamps, spray and restart OK");

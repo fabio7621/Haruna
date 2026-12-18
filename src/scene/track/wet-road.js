@@ -57,6 +57,7 @@ export function wetRoad(renderer, scene, mobile) {
     invScreen: { value: new T.Vector2() },
     water: { value: waterTile() },
     weatherTime: { value: 0 },
+    tailOffset: { value: 0.61 },
     rivalLamp: { value: new T.Vector4() },
     rivalDir: { value: new T.Vector2() },
     streetLights: { value: [new T.Vector2(), new T.Vector2()] },
@@ -70,6 +71,7 @@ export function wetRoad(renderer, scene, mobile) {
       target.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
       uniforms.invScreen.value.set(1 / width, 1 / height);
       uniforms.weatherTime.value += dt;
+      uniforms.tailOffset.value = p.ae86 ? 0.47 : 0.61;
       const nearest = Math.round(station / 64) * 64;
       normal.set(Math.sin(road.a), 0, -Math.cos(road.a));
       const step = cam.getWorldDirection(direction).dot(normal) < 0 ? -64 : 64;
@@ -108,9 +110,10 @@ export const roadShader = `
  uniform vec2 invScreen, rivalDir;
  uniform vec2 streetLights[2];
  uniform vec4 rivalLamp;
+ uniform float tailOffset;
  // Reflections narrow towards the eye. Project both lamps along the actual
  // sightline so a sliding car doesn't drag two parallel red stripes sideways.
- vec3 lamps(vec3 car, vec2 forward, float brake, float jitter) {
+ vec3 lamps(vec3 car, vec2 forward, float brake, float jitter, float tailX) {
    vec2 delta = world.xz-car.xz;
    vec2 toEye = cameraPosition.xz-car.xz;
    bool front = dot(toEye,forward)>0.;
@@ -119,7 +122,7 @@ export const roadShader = `
    float span = -dot(toEye,forward)-2.1;
    float f = clamp((behind-2.1)/max(.1,span),0.,1.);
    float lateral = dot(delta-toEye*f,vec2(-forward.y,forward.x));
-   float x = abs(abs(lateral+jitter)-(front ? .51 : .61)*(1.-f));
+   float x = abs(abs(lateral+jitter)-(front ? .51 : tailX)*(1.-f));
    vec3 color = front ? vec3(.82,1.1,1.42) : vec3(.78,.015,.006)*brake;
    return color*(1.-smoothstep(.015,.39,x)) * smoothstep(1.89,2.35,behind) *
      (1.-smoothstep(.16,.63,f)) * smoothstep(.11,1.,span);
@@ -171,8 +174,8 @@ export const roadSurface = `
    diffuseColor.rgb += vec3(.06,.094,.12)*ripple*(.035+.64*puddle);
    float jitter = waves.x*.72+waves.y*.22;
    float streak = streetGlint(streetLights[0],jitter)+streetGlint(streetLights[1],jitter);
-   vec3 light = lamps(lamp,forwardDir.xz,brakeGlow,jitter);
-   if (rivalLamp.w>0.) light += lamps(rivalLamp.xyz,rivalDir,rivalLamp.w,jitter);
+   vec3 light = lamps(lamp,forwardDir.xz,brakeGlow,jitter,tailOffset);
+   if (rivalLamp.w>0.) light += lamps(rivalLamp.xyz,rivalDir,rivalLamp.w,jitter,.61);
    diffuseColor.rgb += (light+vec3(.95,.64,.33)*streak)
      *(.05+.59*grit+.21*puddle);
  }`;

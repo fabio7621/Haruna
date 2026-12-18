@@ -147,7 +147,7 @@ export function createScene(canvas, reduceMotion) {
     });
     lastS = Infinity;
     if (course.ae86 && !ae86) {
-      ae86 = trueno(models.player, halo, bg);
+      ae86 = trueno(models.player, halo, bg, finish);
       scene.add(ae86);
     }
     if (!course.ae86 && !evo) {
@@ -547,12 +547,13 @@ export function createScene(canvas, reduceMotion) {
     trail = 0,
     previous,
     lastS = 0;
-  function tyreSmoke(car, trueno) {
+  function tyreSmoke(car) {
+    const { x, y, z } = car.rearRight;
     for (const side of [-1, 1]) {
       const particle = particles[index++ % particles.length];
       particle.life = 0.95;
       particle.sprite.position.copy(
-        car.localToWorld(vec((trueno ? 0.76 : 0.735) * side, 0.23, trueno ? 1.43 : 1.56)),
+        car.localToWorld(vec(x * side, 0.23, z + y)),
       );
     }
   }
@@ -705,10 +706,10 @@ export function createScene(canvas, reduceMotion) {
     }
     lastS = s;
     if (!p.rain && Math.abs(slip) > 0.115 && p.v > 8) {
-      const axle = p.ae86 ? 0.76 * 0.89 : 0.735;
-      const half = p.ae86 ? 0.11 * 0.89 : 0.1;
+      const { x: axle, z } = player.rearRight;
+      const half = p.ae86 ? 0.087 : 0.1;
       const tires = [-axle - half, -axle + half, axle - half, axle + half].map((x) =>
-        player.localToWorld(vec(x, 0, p.ae86 ? 1.14 : 1.255)),
+        player.localToWorld(vec(x, 0, z)),
       );
       for (let t of tires)
         t.y =
@@ -740,7 +741,7 @@ export function createScene(canvas, reduceMotion) {
     if (timer > 0.028 && !reduceMotion.matches) {
       timer = 0;
       if (!p.rain && p.v > 10 && view !== 2 && Math.abs(slip) > 0.135)
-        tyreSmoke(player, p.ae86);
+        tyreSmoke(player);
     }
     for (let item of particles) {
       let obj = item.sprite;
