@@ -4,7 +4,7 @@ import * as T from "three";
 import { readFileSync } from "node:fs";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { prepareTrueno } from "../src/scene/cars/trueno.js";
-import { hubs } from "../src/scene/cars/evo.js";
+import { hubs, paintEvolution } from "../src/scene/cars/evo.js";
 import { rollWheels } from "../src/scene/cars/wheels.js";
 
 async function readModel(file) {
@@ -63,12 +63,34 @@ function geometryStats(object) {
   return { meshes, vertices, triangles, byMaterial };
 }
 
+// The AE86 shares its original windscreen material with the front doors.
+// Compare each pane individually so the film cannot spill onto other glass.
+function originalGlass(group) {
+  return group.children.filter((part) => part.material.transparent)
+    .map(({ name, material }) => ({
+      name, opacity: material.opacity, color: material.color.clone(),
+    }));
+}
+
+function checkTint(model, panes, windscreen) {
+  assert.ok(panes.some(({ name }) => name === windscreen));
+  for (const { name, opacity, color } of panes) {
+    const { material } = model.getObjectByName(name);
+    assert.ok(material.transparent && !material.depthWrite, name);
+    if (name === windscreen) {
+      assert.ok(material.opacity > opacity && material.opacity < 1, name);
+      assert.ok(material.color.getHSL({}).l < color.getHSL({}).l, name);
+    } else {
+      assert.equal(material.opacity, opacity, name);
+      assert.ok(material.color.equals(color), name);
+    }
+  }
+}
+
 // Batch the fixed parts of the v4 export without losing any geometry.
 const { scene: model } = await readModel("AE86_Trueno_v4.glb");
 const original = geometryStats(model);
-const panes = model.getObjectByName("Glass_•_heat_traces").children
-  .filter((part) => part.material.transparent)
-  .map((part) => ({ name: part.name, opacity: part.material.opacity }));
+const panes = originalGlass(model.getObjectByName("Glass_•_heat_traces"));
 const root = new T.Group();
 root.add(model);
 const wheels = prepareTrueno(root, model, null, null, { value: 0 });
@@ -79,11 +101,7 @@ assert.equal(prepared.triangles, original.triangles);
 assert.deepEqual(prepared.byMaterial, original.byMaterial);
 assert.ok(prepared.meshes < 350, "AE86 static parts should be batched");
 assert.equal(panes.length, 6);
-for (const { name, opacity } of panes) {
-  const { material } = model.getObjectByName(name);
-  assert.ok(material.transparent && !material.depthWrite, name);
-  assert.equal(material.opacity, opacity);
-}
+checkTint(model, panes, "Windscreen");
 for (const name of ["06_|_Interior", "08_|_4A-GE"])
   assert.ok(model.getObjectByName(name).getObjectByProperty("isMesh", true), name);
 const hood = model.getObjectByName("HOOD_•_rotate_Y__0–55°");
@@ -112,6 +130,13 @@ assert.ok(wing.children.some((part) => part.material.name.includes("stop lamp"))
 assert.ok(evo.getObjectByName("4G63").getObjectByProperty("isMesh", true));
 assert.ok(evo.getObjectByName("Interior").children.some((part) => part.material.map));
 assert.ok(animations.some((clip) => clip.name === "Hood_Open" && clip.tracks.length));
+const evoPanes = originalGlass(scene.getObjectByName("Glazing"));
+assert.equal(evoPanes.length, 4);
+for (const rival of [false, true]) {
+  const car = rival ? scene.clone() : evo;
+  paintEvolution(car, rival, null, null, { value: 0 });
+  checkTint(car, evoPanes, "Glass_3");
+}
 
 // The EVO's steering pivot and rolling axle are separate.
 const evoRoot = new T.Group();

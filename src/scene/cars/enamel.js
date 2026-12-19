@@ -3,6 +3,20 @@ import * as T from "three";
 export const phong = (color, specular = 0x263046, shininess = 45) =>
   new T.MeshPhongMaterial({ color, specular, shininess, side: T.DoubleSide });
 
+// A smoked front film softens the sky reflection as well as the view into the cabin.
+export function windowGlass(source, sky, weather, gloss, windscreen) {
+  const glass = enamel(
+    windscreen ? 0x0e1720 : source.color, sky, windscreen ? 0.19 : gloss, "glass", weather,
+  );
+  glass.name = source.name;
+  glass.opacity = windscreen ? 0.6 : source.opacity;
+  // Higher alpha would otherwise make the moon's highlight brighter.
+  if (windscreen) glass.specular.multiplyScalar(0.42);
+  glass.transparent = glass.forceSinglePass = true;
+  glass.depthWrite = false;
+  return glass;
+}
+
 // Keep the valley in the clear coat, with a narrow moving horizon highlight.
 export function enamel(color, sky, amount, finish = "metal", weather) {
   const glass = finish === "glass";

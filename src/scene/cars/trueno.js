@@ -1,7 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texture } from "../textures.js";
-import { enamel, phong } from "./enamel.js";
+import { enamel, phong, windowGlass } from "./enamel.js";
 import { mountWheel, rollWheels } from "./wheels.js";
 
 // The v4 export faces -X and its bumper midpoint is 67.5 mm behind the axles'
@@ -99,15 +99,12 @@ function paintCar(model, sky, weather, brake) {
           "outgoingLight *= mix(.009,1.,smoothstep(.64,.75,height));\n#include <opaque_fragment>",
         );
       };
-    } else if (source.transparent) {
-      if (name !== "Lamp acrylic") {
-        o.material = enamel(source.color, sky, 0.6, "glass", weather);
-        o.material.name = source.name;
-        o.material.opacity = source.opacity;
-        o.material.transparent = true;
-      }
+    } else if (name === "Lamp acrylic") {
       o.material.depthWrite = false;
       o.material.forceSinglePass = true;
+    } else if (source.transparent) {
+      // The windscreen and both front door windows share one GLB material.
+      o.material = windowGlass(source, sky, weather, 0.6, o.name === "Windscreen");
     } else if (finishes[name]) {
       o.material = finishes[name];
       o.material.name = source.name;

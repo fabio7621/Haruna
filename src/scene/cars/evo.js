@@ -1,6 +1,6 @@
 import * as T from "three";
 import { texture } from "../textures.js";
-import { enamel, phong } from "./enamel.js";
+import { enamel, phong, windowGlass } from "./enamel.js";
 import { mountWheel, rollWheels } from "./wheels.js";
 
 const { PI, abs } = Math;
@@ -84,7 +84,7 @@ function lampCovers() {
   return cover;
 }
 
-function paintCar(model, rival, sky, weather, brake) {
+export function paintEvolution(model, rival, sky, weather, brake) {
   const color = rival ? 0x2155c8 : 0xe9efff, gloss = rival ? 0.41 : 0.39;
   const paint = enamel(color, sky, gloss, "paint", weather);
   // The deck shadow belongs on the body, not on the wing or hinged hood.
@@ -121,12 +121,7 @@ function paintCar(model, rival, sky, weather, brake) {
     if (name.startsWith("A69")) {
       o.material = ["Hood", "Rear_Wing"].includes(o.parent.name) ? panel : paint;
     } else if (o.parent.name === "Glazing") {
-      // Retain the different tints and transmission of each pane under the night reflections.
-      const glass = enamel(source.color, sky, 0.58, "glass", weather);
-      glass.transparent = glass.forceSinglePass = true;
-      glass.depthWrite = false;
-      glass.opacity = source.opacity;
-      o.material = glass;
+      o.material = windowGlass(source, sky, weather, 0.58, name === "Laminated • front");
     } else {
       // Keep the original PBR finishes, including the upholstery maps and instrument lighting.
       o.material = finishes[name] ?? source;
@@ -242,7 +237,7 @@ export function evolution(model, rival, halo, sky, weather) {
   car.rotation.y = PI;
   body.add(car);
   const stopLamp = { value: 0 };
-  paintCar(car, rival, sky, weather, stopLamp);
+  paintEvolution(car, rival, sky, weather, stopLamp);
   const wheels = hubs(root, car);
   plates(body, rival);
   const light = lightRig(root, body, halo);
